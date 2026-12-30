@@ -13,7 +13,7 @@ test = false
 [target.'cfg(windows)'.dependencies]
 umbreon-win = { path = "../../crates/umbreon-win" }
 strip-core = { path = "../../crates/strip-core", default-features = false }
-windows-sys = { version = "0.61.2", default-features = false, features = [
+windows-sys = { version = "0.101.0", default-features = false, features = [
   "Win32_Devices_Display", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security",
   "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Environment", "Win32_System_IO", "Win32_System_JobObjects",
   "Win32_System_LibraryLoader", "Win32_System_Performance", "Win32_System_Registry", "Win32_System_SystemInformation",
