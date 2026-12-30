@@ -7,4 +7,4 @@ description = "Reads Umbriel's config.toml, plus the few Windows-only settings n
 
 [dependencies]
 strip-core = { path = "../strip-core" }
-toml = { version = "0.9", default-features = false, features = ["parse"] }
+toml = { version = "1.2", default-features = false, features = ["parse"] }

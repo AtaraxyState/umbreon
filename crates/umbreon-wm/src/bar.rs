@@ -1334,7 +1334,7 @@ pub fn main() -> u32 {
         boards::start();
         build();
         let mut n = null_mut();
-        NotifyNetworkConnectivityHintChange(Some(link_changed), null(), false, &mut n);
+        NotifyNetworkConnectivityHintChange(Some(link_changed), null(), 0, &mut n);
         tray::open(ME, ICONS);
         // Only for whoever types in several languages: it speaks each time a window does anything.
         if GetKeyboardLayoutList(0, null_mut()) > 1 {

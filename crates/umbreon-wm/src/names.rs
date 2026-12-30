@@ -6,18 +6,24 @@ use windows::core::*;
 use windows_collections::*;
 
 pub fn names(all: &[&str]) -> IIterable<HSTRING> {
-    Names(all.iter().map(|s| HSTRING::from(*s)).collect()).into()
+    ComObject::new(Names(all.iter().map(|s| HSTRING::from(*s)).collect())).into_interface()
 }
 
-#[implement(IIterable<HSTRING>)]
 struct Names(Vec<HSTRING>);
 
-#[implement(IIterator<HSTRING>)]
 struct Walk(Vec<HSTRING>, AtomicUsize);
+
+windows_core::implement_decl! {
+    impl Names as Names_Impl: [IIterable<HSTRING>]
+}
+
+windows_core::implement_decl! {
+    impl Walk as Walk_Impl: [IIterator<HSTRING>]
+}
 
 impl IIterable_Impl<HSTRING> for Names_Impl {
     fn First(&self) -> Result<IIterator<HSTRING>> {
-        Ok(Walk(self.0.clone(), AtomicUsize::new(0)).into())
+        Ok(ComObject::new(Walk(self.0.clone(), AtomicUsize::new(0))).into_interface())
     }
 }
 

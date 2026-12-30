@@ -190,12 +190,12 @@ fn about(s: &Session, since: &mut i64, rate: &mut f64) -> Result<(Option<Media>,
     }
     if let Ok(l) = s.GetTimelineProperties() {
         // In tenths of a microsecond.
-        let v = |t: Result<windows::Foundation::TimeSpan>| t.map_or(0, |t| t.Duration / 10);
+        let v = |t: Result<windows::Foundation::TimeSpan>| t.map_or(0, |t| t.duration / 10);
         let start = v(l.StartTime());
         (m.at, m.long) = (v(l.Position()) - start, v(l.EndTime()) - start);
         let f = unsafe { GetSystemTimePreciseAsFileTime() };
         let now = (f.dwHighDateTime as i64) << 32 | f.dwLowDateTime as i64;
-        let ago = l.LastUpdatedTime().map_or(0, |t| (now - t.UniversalTime) / 10);
+        let ago = l.LastUpdatedTime().map_or(0, |t| (now - t.universal_time) / 10);
         // Some never say when; a day is no answer either.
         *since = micros() - if (0..86_400_000_000).contains(&ago) { ago } else { 0 };
     }
@@ -224,7 +224,7 @@ pub fn play(p: Play) {
         Play::Repeat(n) => s.TryChangeAutoRepeatModeAsync([Repeat::None, Repeat::List, Repeat::Track][n.min(2) as usize]),
         Play::Shuffle(on) => s.TryChangeShuffleActiveAsync(on),
         Play::Seek(t) => {
-            let start = s.GetTimelineProperties().and_then(|l| l.StartTime()).map_or(0, |t| t.Duration);
+            let start = s.GetTimelineProperties().and_then(|l| l.StartTime()).map_or(0, |t| t.duration);
             s.TryChangePlaybackPositionAsync(t * 10 + start)
         }
     };

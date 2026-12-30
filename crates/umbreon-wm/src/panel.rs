@@ -1196,7 +1196,7 @@ pub fn session(s: Session) {
             }
             Session::Suspend => {
                 LockWorkStation();
-                SetSuspendState(false, false, false);
+                SetSuspendState(0, 0, 0);
             }
             Session::Reboot => sys::spawn("shutdown /r /t 0"),
             Session::ShutDown => sys::spawn("shutdown /s /t 0"),
