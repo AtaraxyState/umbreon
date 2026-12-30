@@ -69,14 +69,18 @@ impl Control {
         u.card(q);
         self.rim(u, q, Id(CARD, 2));
         let clock = u.wide(Face::Bold, TITLE * 1.7, &i.time);
+        // Nothing when it is switched off.
+        let told = !i.weather.1.is_empty();
         let sky = u.s(CAPTION * 1.12) + u.s(XS);
-        let text = u.wide(Face::Regular, BODY * 0.9, &i.date).max(sky + u.wide(Face::Regular, CAPTION, &i.weather.1));
+        let text = u.wide(Face::Regular, BODY * 0.9, &i.date).max(if told { sky } else { 0.0 } + u.wide(Face::Regular, CAPTION, &i.weather.1));
         let x = floor(q.cx() - (clock + u.s(LG) + text) / 2.0) - 0.5;
         u.label(Face::Bold, TITLE * 1.7, &i.time, x, q.cy() - 0.5, clock + 1.0, u.p.primary, 1.0);
         let x = x + clock + u.s(LG);
-        u.label(Face::Regular, BODY * 0.9, &i.date, x, q.cy() - u.s(11.0), q.right() - x, u.p.on_surface, 1.0);
-        u.icon(i.weather.0, CAPTION * 1.12, x + (sky - u.s(XS)) / 2.0, q.cy() + u.s(11.0), if i.weather.0 == icons::WEATHER_CLOUD { u.p.on_surface_variant } else { u.p.primary }, 1.0);
-        u.label(Face::Regular, CAPTION, &i.weather.1, x + sky, q.cy() + u.s(11.0), q.right() - x - sky, u.p.on_surface_variant, 1.0);
+        u.label(Face::Regular, BODY * 0.9, &i.date, x, q.cy() - if told { u.s(11.0) } else { 0.0 }, q.right() - x, u.p.on_surface, 1.0);
+        if told {
+            u.icon(i.weather.0, CAPTION * 1.12, x + (sky - u.s(XS)) / 2.0, q.cy() + u.s(11.0), if i.weather.0 == icons::WEATHER_CLOUD { u.p.on_surface_variant } else { u.p.primary }, 1.0);
+            u.label(Face::Regular, CAPTION, &i.weather.1, x + sky, q.cy() + u.s(11.0), q.right() - x - sky, u.p.on_surface_variant, 1.0);
+        }
 
         // The switches.
         let net = match (&i.net, i.wifi) {

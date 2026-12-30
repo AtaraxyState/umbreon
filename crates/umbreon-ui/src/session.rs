@@ -32,7 +32,7 @@ impl Panel for SessionPanel {
     }
 
     fn hangs(&self) -> bool {
-        true
+        prefs::pick(S::SessionAt) == 0
     }
 
     fn open(&mut self, _: &str, _: f32) {
@@ -40,7 +40,7 @@ impl Panel for SessionPanel {
     }
 
     fn draw(&mut self, u: &mut Ui, b: R, _: &mut dyn Pictures) {
-        u.hanging(b);
+        u.body(b, self.hangs());
         let (w, h, rad) = (u.s(WIDE), u.s(TALL), u.rad(RADIUS_LG));
         for (i, (_, icon, name, _)) in SESSION[..COUNT].iter().enumerate() {
             let (column, row) = ((i % columns()) as f32, (i / columns()) as f32);

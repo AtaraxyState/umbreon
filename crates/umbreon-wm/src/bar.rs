@@ -1,10 +1,10 @@
-//! The bar at the top of each monitor, as Noctalia's. Its own process (`--bar`), started and watched by the guard: if it breaks,
+//! The bar at an edge of each monitor, as Noctalia's. Its own process (`--bar`), started and watched by the guard: if it breaks,
 //! no window is lost.
 //!
 //! `umbreon-ui` draws it. It sleeps until something it shows changes: the window manager posts the state of the workspaces,
 //! Windows posts volume, network and icons, and one timer a minute moves the clock.
 use crate::sound::{self, Sound};
-use crate::{annotate, audio, blue, boards, center, clip, files, inbox, keep, later, lights, media, monitor, mouse, net, options, osd, over, panel, pick, quick, shot, sys, taskbar, toasts, tray, wall, zoom};
+use crate::{annotate, audio, blue, boards, center, clip, corners, day, files, inbox, keep, later, lights, media, monitor, mouse, net, options, osd, over, panel, pick, quick, shot, sys, taskbar, toasts, tray, wall, zoom};
 use umbreon_ui::control::{Act, Play};
 use umbreon_ui::icons;
 use alloc::format;
@@ -16,7 +16,7 @@ use umbreon_ui::bar::*;
 use umbreon_ui::canvas::*;
 use umbreon_ui::font::Fonts;
 use umbreon_ui::prefs::{self, S};
-use umbreon_ui::style::{FAST, Palette, SHADOW};
+use umbreon_ui::style::{FAST, NORMAL, Palette};
 use umbreon_ui::ui::{Id, Move, Pic, Pictures, Tip, Ui};
 use umbreon_win::clock::micros;
 use umbreon_win::screen;
@@ -51,6 +51,8 @@ pub const FILES: u32 = WM_APP + 19;
 const ASK: u32 = WM_APP + 17;
 /// From the keyboard's thread: a key that stays on, and whether it is.
 pub const LOCKED: u32 = WM_APP + 20;
+/// The level of the microphone; and + 22: it is another one.
+const MIC: u32 = WM_APP + 21;
 const T_CLOCK: usize = 1;
 const T_SCREENS: usize = 2;
 const T_TIP: usize = 3;
@@ -65,14 +67,21 @@ const T_FILES: usize = 10;
 pub const T_ROTATE: usize = 12;
 const T_TRACK: usize = 13;
 const T_MONITOR: usize = 14;
+const T_AWAY: usize = 15;
+
+/// While the bar is away: so much of the edge of the screen brings it back, in pixels.
+const EDGE: i32 = 3;
+/// How long another workspace shows it, in milliseconds.
+const PEEK: u32 = 1500;
 
 struct Strip {
     h: HWND,
     /// The shadow, which must not take clicks from what is below.
     under: HWND,
     r: Rect,
-    /// The bar itself, without what hangs below its ends.
+    /// The bar itself, without what hangs below its ends, and how far it is from the edge of the screen.
     low: i32,
+    off: i32,
     k: f32,
     /// Only while something moves.
     sheet: Option<panel::Sheet>,
@@ -83,6 +92,14 @@ struct Strip {
     full: bool,
     /// A panel hangs from it: it shows even over a window that covers the monitor.
     lifted: bool,
+    /// The pointer is on it; and it stays until the timer says otherwise.
+    inside: bool,
+    stays: bool,
+    /// It hides beyond the edge of the screen, or is on its way there. How far it was when it began, and is.
+    away: bool,
+    from: f32,
+    gone: f32,
+    run: Move,
     motion: Motion,
     dirty: bool,
     busy: bool,
@@ -111,7 +128,7 @@ pub fn me() -> HWND {
 }
 static mut STRIPS: Vec<Strip> = Vec::new();
 static mut SHOWN: Shown =
-    Shown { clock: String::new(), media: None, tray: Vec::new(), unread: false, quiet: false, net: Net::Off, net_name: String::new(), blue: None, sound: None, battery: None, light: None, monitor: None };
+    Shown { clock: String::new(), media: None, tray: Vec::new(), unread: false, quiet: false, net: Net::Off, net_name: String::new(), blue: None, sound: None, battery: None, light: None, monitor: None, more: More::NONE };
 /// On the mains, for a computer with a battery.
 static mut MAINS: Option<bool> = None;
 static mut NET: Option<net::Link> = None;
@@ -147,11 +164,22 @@ pub fn raise() {
         panel::raise(s.under);
         panel::raise(s.h);
     }
+    corners::raise();
 }
 
 fn window(class: *const u16, through: u32, r: &Rect) -> HWND {
     let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | through;
     unsafe { CreateWindowExW(ex, class, null(), WS_POPUP, r.l, r.t, r.w(), r.h(), null_mut(), null_mut(), GetModuleHandleW(null()), null()) }
+}
+
+/// A window the mouse goes through.
+pub fn ghost(r: &Rect) -> HWND {
+    window(GHOST, WS_EX_TRANSPARENT, r)
+}
+
+/// The corners of the screens, as the settings want them.
+pub fn round() {
+    corners::lay(|i| strips().get(i).is_some_and(|s| s.full));
 }
 
 fn destroy() {
@@ -165,22 +193,36 @@ fn destroy() {
     }
 }
 
-/// Where the bar of this monitor is, and how high it is without what hangs below its ends.
-fn place(mon: &Rect, k: f32) -> (Rect, i32) {
+/// The monitor in use.
+pub fn front() -> usize {
+    strips().iter().position(|s| s.spaces.focused).unwrap_or(0)
+}
+
+/// Where the bar of this monitor is, with what is between it and the edge of the screen. How high it is without that and what
+/// hangs below its ends, and how far from the edge.
+fn place(mon: &Rect, k: f32) -> (Rect, i32, i32) {
     let px = |v: f32| (v * k + 0.5) as i32;
     let (side, low) = (px(ends()).min(mon.w() / 2 - px(100.0)), taskbar::thickness(k as f64));
-    (Rect::at(mon.l + side, mon.t, mon.w() - 2 * side, low + px(bulge())), low)
+    let off = taskbar::off(k as f64);
+    let high = off + low + px(bulge());
+    (Rect::at(mon.l + side, if umbreon_ui::bar::low() { mon.b - high } else { mon.t }, mon.w() - 2 * side, high), low, off)
+}
+
+/// Where the bar is in a picture this high that begins at the edge of the screen.
+fn inner(h: i32, w: i32, low: i32, off: i32) -> R {
+    r(0.0, if umbreon_ui::bar::low() { h - off - low } else { off } as f32, w as f32, low as f32)
 }
 
 /// Draws the shadow of a bar into its own window, where it stays.
-fn shade(under: HWND, r: &Rect, low: i32, k: f32) {
+fn shade(under: HWND, r: &Rect, low: i32, off: i32, k: f32) {
     let px = |v: f32| (v * k + 0.5) as i32;
-    let edge = px(SHADOW);
-    let out = Rect::at(r.l - edge, r.t, r.w() + 2 * edge, r.h() + px(BELOW));
+    let edge = px(BELOW);
+    let out = Rect::at(r.l - edge, if umbreon_ui::bar::low() { r.t - edge } else { r.t }, r.w() + 2 * edge, r.h() + edge);
     if let Some(mut s) = panel::Sheet::new(out.w(), out.h()) {
         let (w, h) = (s.w, s.h);
         if prefs::on(S::BarShadow) {
-            let b = umbreon_ui::canvas::r(edge as f32, 0.0, r.w() as f32, low as f32);
+            let mut b = inner(h, r.w(), low, off);
+            b.x += edge as f32;
             let (form, f) = form();
             shadow(&mut Canvas::new(s.all(), w, h), b, (f * k + 0.5) as i32 as f32, form, k);
         }
@@ -206,12 +248,14 @@ fn remake(last: bool) {
     untell(true);
     let m = screen::read();
     for (i, s) in strips().iter_mut().enumerate().filter(|s| s.0 < m.n) {
-        let (r, low) = place(&m.rect[i], s.k);
-        shade(s.under, &r, low, s.k);
-        (s.r, s.low, s.sheet, s.dirty) = (r, low, None, true);
+        let (r, low, off) = place(&m.rect[i], s.k);
+        shade(s.under, &r, low, off, s.k);
+        (s.r, s.low, s.off, s.sheet, s.dirty) = (r, low, off, None, true);
         if last {
-            taskbar::reserve(s.h, Rect::new(r.l, r.t, r.r, r.t + low));
+            taskbar::reserve(s.h, &m.rect[i], s.k as f64);
         }
+        s.settle();
+        s.reveal();
     }
     if last {
         toasts::screens();
@@ -224,15 +268,16 @@ fn build() {
     let m = screen::read();
     for i in 0..m.n {
         let k = m.dpi[i] as f32 / 96.0;
-        let (r, low) = place(&m.rect[i], k);
+        let (r, low, off) = place(&m.rect[i], k);
         let under = window(GHOST, WS_EX_TRANSPARENT, &r);
-        shade(under, &r, low, k);
+        shade(under, &r, low, off, k);
         let h = window(STRIP, 0, &r);
         strips().push(Strip {
             h,
             under,
             r,
             low,
+            off,
             k,
             sheet: None,
             hits: Vec::new(),
@@ -240,6 +285,12 @@ fn build() {
             spaces: Spaces { count: 1, focused: true, ..Default::default() },
             full: false,
             lifted: false,
+            inside: false,
+            stays: false,
+            away: false,
+            from: 0.0,
+            gone: 0.0,
+            run: Move::default(),
             motion: Motion::default(),
             dirty: true,
             busy: false,
@@ -250,14 +301,39 @@ fn build() {
     for s in strips() {
         s.reveal();
     }
+    round();
     // The window manager answers with the state of every monitor.
     sys::send("bar-ready");
     watch_monitor();
 }
 
+/// Whether this widget is on the bar.
+fn there(name: &str) -> bool {
+    [S::Start, S::Middle, S::End].iter().any(|l| prefs::list(*l).iter().any(|n| n == name))
+}
+
 /// The system monitor is measured while it is on a bar that shows.
 fn monitor_wanted() -> bool {
-    [S::Start, S::Middle, S::End].iter().any(|l| prefs::list(*l).iter().any(|n| n == "system-monitor")) && strips().iter().any(Strip::shows)
+    there("system-monitor") && strips().iter().any(Strip::shows)
+}
+
+/// Reads again what only some widgets show, those that are on the bar.
+pub fn more() {
+    let sky = center::sky_now().filter(|_| there("weather")).map(|s| (s.icon, format!("{}{}", umbreon_ui::num::round(s.now) as i32, s.units.0)));
+    let m = More { awake: quick::awake(), night: there("nightlight") && quick::night(), power: if there("power-profile") { quick::power() } else { None }, light: wall::is_light(), sky };
+    if shown().more != m {
+        shown().more = m;
+        touch();
+    }
+}
+
+/// What nobody tells of: looked at once a minute, with the clock.
+pub fn look_around() {
+    if there("weather") {
+        center::watch_sky(prefs::num(S::WeatherEvery));
+    }
+    more();
+    day::look(false);
 }
 
 /// Starts measuring if it should; the timer stops itself once it should not.
@@ -297,9 +373,9 @@ static mut SHELL: (HWND, u32) = (null_mut(), 0);
 fn join() {
     unsafe { SHELL.0 = taskbar::all().first().copied().unwrap_or(null_mut()) };
     tray::step_aside();
-    for s in strips() {
-        // Windows reserves the full width of the edge, whatever the bar's.
-        taskbar::reserve(s.h, Rect::new(s.r.l, s.r.t, s.r.r, s.r.t + s.low));
+    let m = screen::read();
+    for (i, s) in strips().iter().enumerate().filter(|s| s.0 < m.n) {
+        taskbar::reserve(s.h, &m.rect[i], s.k as f64);
     }
     tray::tidy();
 }
@@ -310,10 +386,11 @@ impl Strip {
     }
 
     fn reveal(&self) {
-        let how = if self.shows() { SW_SHOWNOACTIVATE } else { SW_HIDE };
+        let how = |on: bool| if on { SW_SHOWNOACTIVATE } else { SW_HIDE };
         unsafe {
-            ShowWindow(self.under, how);
-            ShowWindow(self.h, how);
+            // The shadow waits until the bar is there.
+            ShowWindow(self.under, how(self.shows() && !self.away && self.gone <= 0.0));
+            ShowWindow(self.h, how(self.shows()));
         }
         if self.full && self.lifted {
             // Above the window that covers the monitor.
@@ -322,18 +399,71 @@ impl Strip {
         }
     }
 
+    /// Hides or comes back, as the settings and what is going on want it.
+    fn settle(&mut self) {
+        let to = match prefs::pick(S::BarHide) {
+            _ if self.lifted || self.inside || self.stays => false,
+            0 => false,
+            1 => true,
+            _ => self.spaces.used >> self.spaces.shown & 1 != 0,
+        };
+        if core::mem::replace(&mut self.away, to) != to {
+            // Counted from its next picture.
+            (self.from, self.run, self.dirty) = (self.gone, Move::new(-1.0, NORMAL), true);
+        }
+    }
+
+    /// It stays for so long, at least.
+    fn stay(&mut self, ms: u32) {
+        if prefs::pick(S::BarHide) != 0 {
+            self.stays = true;
+            unsafe { SetTimer(ME, T_AWAY, ms.max(10), None) };
+        }
+        self.settle();
+    }
+
     fn draw(&mut self, fonts: &mut Fonts, look: &Palette, now: f32) {
         self.dirty = false;
+        let low = umbreon_ui::bar::low();
+        let mut moves = false;
+        if self.run.ms > 0.0 {
+            if self.run.start < 0.0 {
+                self.run.start = now;
+                self.reveal();
+            }
+            let (t, more) = self.run.at(now);
+            (self.gone, moves) = (self.from + (if self.away { 1.0 } else { 0.0 } - self.from) * t, more);
+            if !more {
+                self.run = Move::default();
+                self.reveal();
+            }
+        }
         let (w, h) = (self.r.w(), self.r.h());
+        if self.away && !moves {
+            // Nearly nothing is seen, but the pointer feels it.
+            (self.sheet, self.busy, self.gone) = (None, false, 1.0);
+            self.hits.clear();
+            if let Some(mut s) = panel::Sheet::new(w, EDGE) {
+                s.all().fill(0x0100_0000);
+                s.show(self.h, &Rect::at(self.r.l, if low { self.r.b - EDGE } else { self.r.t }, w, EDGE));
+            }
+            return;
+        }
         let Some(sheet) = self.sheet.take().or_else(|| panel::Sheet::new(w, h)) else { return };
         let sheet = self.sheet.insert(sheet);
         let px = sheet.all();
         px.fill(0);
+        if self.off > 0 && prefs::pick(S::BarHide) != 0 {
+            // The pointer that brought it back from the edge is still on it.
+            let gap = (self.off * w) as usize;
+            let from = if low { px.len() - gap } else { 0 };
+            px[from..from + gap].fill(0x0100_0000);
+        }
         self.hits.clear();
         let mut u = Ui { c: Canvas::new(px, w, h), f: fonts, p: look, k: self.k, hot: self.hot, was: None, turn: 1.0, held: None, hits: &mut self.hits, now, busy: false, inside: 1.0 };
-        shown().draw(&mut u, r(0.0, 0.0, w as f32, self.low as f32), &self.spaces, &mut self.motion, &mut Art);
-        self.busy = u.busy;
-        sheet.show(self.h, &self.r);
+        shown().draw(&mut u, inner(h, w, self.low, self.off), &self.spaces, &mut self.motion, &mut Art);
+        self.busy = u.busy || moves;
+        if self.gone > 0.0 { sheet.part(self.h, &self.r, (h as f32 * self.gone + 0.5) as i32, low) } else { sheet.show(self.h, &self.r) }
         if !self.busy {
             self.sheet = None;
             self.motion.rest();
@@ -359,6 +489,7 @@ pub fn lift(out: Option<usize>) {
         let on = out == Some(i);
         if core::mem::replace(&mut s.lifted, on) != on {
             s.dirty = true;
+            s.settle();
             if s.full {
                 s.reveal();
                 watch_monitor();
@@ -418,6 +549,19 @@ pub fn frame(fonts: &mut Fonts, look: &Palette) {
 fn about(id: Id) -> Option<Tip> {
     let s = shown();
     let rows = match id {
+        CLOCK => return Some(prefs::text(S::ClockTip)).filter(|p| !p.is_empty()).map(|p| Tip::Text(keep::written(p, &keep::now()))),
+        CAFFEINE => return Some(Tip::Text(if s.more.awake { "Caffeine On" } else { "Caffeine Off" }.into())),
+        NIGHT => return Some(Tip::Text(if s.more.night { "Night Light On" } else { "Night Light Off" }.into())),
+        POWER => return s.more.power.map(|n| Tip::Text(["Power Saver", "Balanced", "Performance"][(n as usize).min(2)].into())),
+        WEATHER => {
+            let w = center::sky_now()?;
+            let deg = |v: f32| format!("{}{}", umbreon_ui::num::round(v) as i32, w.units.0);
+            let mut v = alloc::vec![("Weather".into(), w.said.clone()), ("Feels like".into(), deg(w.feels)), ("Low / High".into(), format!("{} / {}", deg(w.low), deg(w.high)))];
+            if prefs::on(S::ShowPlace) {
+                v.insert(0, ("Location".into(), w.place.clone()));
+            }
+            v
+        }
         Id(TRAY, n) => return tray::all().get(n as usize).filter(|i| !i.tip.is_empty()).map(|i| Tip::Text(i.tip.clone())),
         NETWORK => net::rows(unsafe { (*(&raw const NET)).as_ref()? }),
         VOLUME => {
@@ -457,7 +601,8 @@ fn tell(strip: usize, id: Id) {
     let px = |v: f32| (v * s.k + 0.5) as i32;
     let (l, end) = (s.r.l - px(ends()), s.r.r + px(ends()));
     let x = (s.r.l + of.cx() as i32 - w / 2).min(end - w).max(l);
-    let r = Rect::at(x, s.r.t + s.low + px(3.0), w, h);
+    let away = s.off + s.low + px(3.0);
+    let r = Rect::at(x, if low() { s.r.b - away - h } else { s.r.t + away }, w, h);
     let Some(sheet) = panel::Sheet::new(w, h) else { return };
     let was = told().take();
     let shown = was.as_ref().map_or(0.0, |t| t.shown);
@@ -572,9 +717,13 @@ pub fn unread(on: bool) {
 }
 
 /// Something else plays, or it stopped.
-fn playing() {
+pub fn playing() {
     let to = media::now().media.as_ref().map(|m| Playing {
-        text: if m.artist.is_empty() { m.title.clone() } else { format!("{} - {}", m.title, m.artist) },
+        text: match (m.artist.is_empty() || prefs::on(S::TuneWho), prefs::on(S::TuneFirst)) {
+            (true, _) => m.title.clone(),
+            (_, true) => format!("{} - {}", m.artist, m.title),
+            _ => format!("{} - {}", m.title, m.artist),
+        },
         playing: m.playing,
         art: Pic::Cover,
     });
@@ -642,6 +791,7 @@ fn levels(look: bool) {
                 }
                 LEVELS = v;
                 shown().battery = battery();
+                weak();
                 touch();
                 center::batteries();
             }
@@ -659,6 +809,26 @@ fn battery() -> Option<(u8, bool)> {
     power(false).0.or_else(|| batteries().first().map(|l| (l.percent, l.charging)))
 }
 
+
+/// Tells once of each battery that is nearly empty, until it is charged again.
+fn weak() {
+    static mut TOLD: Vec<String> = Vec::new();
+    let told = unsafe { &mut *(&raw mut TOLD) };
+    let least = prefs::num(S::BatWarn);
+    let own = power(false).0.map(|(l, charging)| (String::from("Battery"), l, charging || plugged() == Some(true)));
+    for (name, level, charging) in own.into_iter().chain(batteries().iter().map(|l| (l.name.clone(), l.percent, l.charging))) {
+        let low = level as f32 <= least && least > 0.0 && !charging;
+        let known = told.iter().position(|t| *t == name);
+        match (low, known) {
+            (true, None) => {
+                inbox::own_urgent("Battery low", &format!("{name}: {level}%"));
+                told.push(name);
+            }
+            (false, Some(n)) => _ = told.remove(n),
+            _ => {}
+        }
+    }
+}
 
 /// Whether the computer is on the mains, None without a battery.
 fn plugged() -> Option<bool> {
@@ -693,7 +863,8 @@ fn trays() {
 /// Moves the clock, and wakes up when what it says changes, not before. True when the minute is another one.
 pub fn minute() -> bool {
     static mut LAST: u16 = 99;
-    let pattern = prefs::text(S::TimeFormat);
+    // The bar may have its own.
+    let pattern = Some(prefs::text(S::ClockLook)).filter(|p| !p.is_empty()).unwrap_or(prefs::text(S::TimeFormat));
     let t = keep::now();
     shown().clock = keep::written(pattern, &t);
     touch();
@@ -705,6 +876,7 @@ pub fn minute() -> bool {
         }
         shown().battery = battery();
         MAINS = plugged();
+        weak();
     }
     true
 }
@@ -746,6 +918,7 @@ fn click(strip: usize, id: Id, right: bool, double: bool) {
         BELL if right => center::act(Act::Quiet(!shown().quiet)),
         // Windows' own menu.
         LAUNCHER if right => press(&[VK_CONTROL, VK_ESCAPE]),
+        CAPTURE if right => shot::whole(Some(strip)),
         _ if right || double => {}
         LAUNCHER => open("launcher"),
         WALLPAPER => open("wallpaper"),
@@ -765,6 +938,18 @@ fn click(strip: usize, id: Id, right: bool, double: bool) {
         BATTERY => open("control-center power"),
         CONTROL => open("control-center home"),
         SESSION => open("session"),
+        CAFFEINE => center::act(Act::Caffeine(!shown().more.awake)),
+        NIGHT => center::act(Act::NightLight(!shown().more.night)),
+        // From one to the next.
+        POWER => {
+            if let Some(n) = shown().more.power {
+                center::act(Act::Power((n + 1) % 3));
+            }
+        }
+        CAPTURE => shot::region(shot::For::Me),
+        SETTINGS => panel::settings(),
+        THEME => wall::command("theme-mode-toggle", ""),
+        WEATHER => open("control-center weather"),
         _ => {}
     }
 }
@@ -804,6 +989,20 @@ fn heard(now: Option<(f32, bool)>) {
     center::news();
 }
 
+/// Follows the microphone's level if someone wants to see it.
+pub fn hear_mic() {
+    mic(audio::mic(if prefs::on(S::OsdMic) { MIC } else { 0 }), true);
+}
+
+/// It is now this. `other`: of another microphone, which is no news.
+fn mic(now: Option<(f32, bool)>, other: bool) {
+    static mut WAS: Option<(f32, bool)> = None;
+    let was = unsafe { core::mem::replace(&mut *(&raw mut WAS), now) };
+    if let (Some((l, m)), false) = (now, other || now == was) {
+        note(osd::Note::mic(l, m));
+    }
+}
+
 /// A turn of the wheel in whole notches, counted as Noctalia does: up or not, and true for the first notch of a movement. A
 /// pause ends the movement, and so does turning back.
 fn notch(by: i32) -> Option<(bool, bool)> {
@@ -841,12 +1040,22 @@ unsafe extern "system" fn strip_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) ->
         let (x, y) = (lp as i16 as i32, (lp >> 16) as i16 as i32);
         match m {
             WM_MOUSEMOVE => {
-                if strips()[n].hot.is_none() {
+                let s = &mut strips()[n];
+                if !core::mem::replace(&mut s.inside, true) {
+                    s.settle();
+                    TrackMouseEvent(&mut TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 });
+                } else if s.hot.is_none() {
                     TrackMouseEvent(&mut TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 });
                 }
                 hover(n, find(x, y));
             }
-            WM_MOUSELEAVE => hover(n, None),
+            WM_MOUSELEAVE => {
+                hover(n, None);
+                let s = &mut strips()[n];
+                s.inside = false;
+                // Only the bar that hides by itself is asked to wait.
+                s.stay(if prefs::pick(S::BarHide) == 1 { prefs::num(S::BarWait) as u32 } else { 0 });
+            }
             WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
             WM_LBUTTONUP | WM_RBUTTONUP | WM_LBUTTONDBLCLK => {
                 match find(x, y) {
@@ -889,15 +1098,20 @@ unsafe extern "system" fn main_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
                     s.dirty |= s.motion.shift((lp as u64 >> 32) as u16, (lp as u64 >> 48) as u16);
                     let full = wp >> 24 & 1 != 0;
                     s.dirty |= s.spaces != to || s.full != full;
+                    let turned = s.spaces.shown != to.shown;
                     s.spaces = to;
+                    if turned && prefs::on(S::BarSwitch) { s.stay(PEEK) } else { s.settle() }
                     if core::mem::replace(&mut s.full, full) != full {
                         watch_monitor();
                         s.reveal();
+                        corners::cover(wp & 0xFF, full);
                     }
                 }
             }
             SOUND => heard(Some((f32::from_bits(lp as u32), wp != 0))),
             _ if m == SOUND + 1 => heard(audio::open(h, SOUND)),
+            MIC => mic(Some((f32::from_bits(lp as u32), wp != 0)), false),
+            _ if m == MIC + 1 => hear_mic(),
             LOCKED => {
                 let on = lp != 0;
                 let (icon, name) = match wp as u16 {
@@ -919,6 +1133,13 @@ unsafe extern "system" fn main_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
                 note(osd::Note::said(S::OsdMedia, icons::DISC, &t.1, true));
             }
             WM_TIMER if wp == T_MONITOR => monitor_tick(),
+            WM_TIMER if wp == T_AWAY => {
+                KillTimer(h, T_AWAY);
+                for s in strips() {
+                    s.stays = false;
+                    s.settle();
+                }
+            }
             WM_TIMER if wp == T_NOTE => {
                 KillTimer(h, T_NOTE);
                 osd::hide();
@@ -971,6 +1192,8 @@ unsafe extern "system" fn main_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
                 wall::settle();
                 wall::rotation();
                 look_at_light();
+                look_around();
+                hear_mic();
                 levels(true);
                 if shown().blue.is_some() {
                     friends();
@@ -1022,6 +1245,7 @@ unsafe extern "system" fn main_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
                     return 0;
                 }
                 levels(false);
+                look_around();
                 // The signal's strength; the rest comes by itself.
                 if matches!(shown().net, Net::Wifi(_)) {
                     link();
@@ -1030,6 +1254,8 @@ unsafe extern "system" fn main_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             WM_POWERBROADCAST => {
                 shown().battery = battery();
+                weak();
+                more();
                 let now = plugged();
                 match (core::mem::replace(&mut *(&raw mut MAINS), now), now) {
                     (Some(false), Some(true)) => sound::play(Sound::Plug),

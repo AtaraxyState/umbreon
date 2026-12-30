@@ -53,6 +53,11 @@ pub fn weekday((y, m, d): Date) -> u32 {
     (y + y / 4 - y / 100 + y / 400 + t[m as usize - 1] + d as i32).rem_euclid(7) as u32
 }
 
+/// The number of the week a Thursday is in: weeks belong to the year their Thursday is in.
+fn week((y, m, d): Date) -> u32 {
+    ((1..m).map(|m| long(y, m)).sum::<u32>() + d - 1) / 7 + 1
+}
+
 fn shift((y, m, _): Date, by: i32) -> (i32, u32) {
     let n = y * 12 + m as i32 - 1 + by;
     (n.div_euclid(12), n.rem_euclid(12) as u32 + 1)
@@ -110,9 +115,12 @@ impl Control {
 
     fn grid(&self, u: &mut Ui, b: R, (year, month): (i32, u32), chosen: Date, live: bool) {
         let (today, w) = (self.info.today, &self.info.words);
-        let step = (b.w + u.s(SM)) / 7.0;
+        let weeks = prefs::on(prefs::S::WeekNums);
+        // Their numbers take less room than a day.
+        let lead = if weeks { u.s(26.0) } else { 0.0 };
+        let step = (b.w - lead + u.s(SM)) / 7.0;
         let col = step - u.s(SM);
-        let centre = |n: u32| b.x + col / 2.0 + step * n as f32;
+        let centre = |n: u32| b.x + lead + col / 2.0 + step * n as f32;
         for n in 0..7 {
             let d = (w.first + n) % 7;
             let ink = if d == 0 || d == 6 { u.p.secondary } else { u.p.on_surface_variant };
@@ -122,14 +130,21 @@ impl Control {
         let ((py, pm), (ny, nm)) = (shift((year, month, 1), -1), shift((year, month, 1), 1));
         let (last, past) = (long(year, month), long(py, pm));
         let side = floor(col.min(u.s(CONTROL_LG)));
-        for i in 0..42 {
-            let (date, inside) = if i < before {
+        let day = |i: u32| {
+            if i < before {
                 ((py, pm, past - before + i + 1), false)
             } else if i - before >= last {
                 ((ny, nm, i - before - last + 1), false)
             } else {
                 ((year, month, i - before + 1), true)
-            };
+            }
+        };
+        for row in (0..6).filter(|_| weeks) {
+            let thursday = day(row * 7 + (4 + 7 - w.first) % 7).0;
+            u.centred(Face::Medium, CAPTION, &format!("{}", week(thursday)), b.x + u.s(11.0), b.y + u.s(47.5 + 56.0 * row as f32), lead, u.p.secondary, 0.75);
+        }
+        for i in 0..42 {
+            let (date, inside) = day(i);
             let (cx, cy) = (centre(i % 7), b.y + u.s(47.5 + 56.0 * (i / 7) as f32));
             let q = r(floor(cx - side / 2.0), floor(cy - side / 2.0), side, side);
             let id = Id(DAY, i);
@@ -218,8 +233,10 @@ impl Control {
                 let x = q.x + u.s(100.0);
                 u.label(Face::Bold, TITLE * 1.9, &deg(s.now, s), x, q.y + u.s(66.0), u.s(180.0), u.p.on_surface, 1.0);
                 u.label(Face::Medium, BODY * 1.1, &s.said, x, q.y + u.s(100.0), u.s(180.0), u.p.on_surface, 1.0);
-                u.icon(icons::MAP_PIN, BODY, x + u.s(6.0), q.y + u.s(126.0), soft, 1.0);
-                u.label(Face::Regular, BODY, &s.place, x + u.s(18.0), q.y + u.s(126.0), u.s(165.0), soft, 1.0);
+                if prefs::on(prefs::S::ShowPlace) {
+                    u.icon(icons::MAP_PIN, BODY, x + u.s(6.0), q.y + u.s(126.0), soft, 1.0);
+                    u.label(Face::Regular, BODY, &s.place, x + u.s(18.0), q.y + u.s(126.0), u.s(165.0), soft, 1.0);
+                }
             }
             None => {
                 u.icon(icons::MAP_PIN_OFF, CONTROL_LG, q.x + u.s(26.0), q.y + u.s(87.5), soft, 1.0);
@@ -231,7 +248,7 @@ impl Control {
                     _ => ("Weather unavailable", self.info.sky_said.as_str()),
                 };
                 u.label(Face::Bold, BODY * 1.1, title, x, q.y + u.s(67.0), u.s(222.0), u.p.on_surface, 1.0);
-                for (n, t) in u.f.wrap(Face::Regular, why, BODY * u.k, u.s(227.0), 4).iter().enumerate() {
+                for (n, t) in u.f.wrap(Face::Regular, why, text(BODY) * u.k, u.s(227.0), 4).iter().enumerate() {
                     u.label(Face::Regular, BODY, t, x, q.y + u.s(92.0 + 20.0 * n as f32), u.s(228.0), soft, 1.0);
                 }
             }
@@ -296,6 +313,8 @@ mod tests {
     fn days_and_months() {
         assert_eq!((weekday((2026, 12, 27)), weekday((2000, 2, 29)), weekday((2100, 3, 1))), (0, 2, 1));
         assert_eq!((shift((2026, 12, 27), 1), shift((2026, 1, 1), -1), shift((2026, 6, 1), -18)), ((2027, 1), (2025, 12), (2024, 12)));
+        // Thursdays.
+        assert_eq!((week((2026, 1, 1)), week((2026, 12, 31)), week((2025, 1, 2)), week((2026, 7, 2))), (1, 53, 1, 27));
         assert_eq!((long(2100, 2), long(2028, 2), long(2026, 9)), (28, 29, 30));
     }
 }

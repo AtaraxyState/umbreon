@@ -1,10 +1,12 @@
 //! What is chosen in the settings window: read from `noctalia.toml`, written there, and made true.
 //!
 //! The window manager reads the file too, for the height of the bar, and says when someone else changed it.
-use crate::{bar, clip, install, options, panel, sys, toasts, wall};
+use crate::web::OFFLINE;
+use crate::{bar, clip, day, inbox, install, options, panel, sys, toasts, wall};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::sync::atomic::Ordering::Relaxed;
 use umbreon_config::Flat;
 use umbreon_ui::prefs::{self, ENTRIES, Kept, S, Value};
 use umbreon_ui::settings::mirror as say;
@@ -45,6 +47,7 @@ pub fn read() -> bool {
     };
     let was = prefs::all().save();
     prefs::all().take(all.into_iter().map(|(p, v)| (p, value(v))).collect());
+    OFFLINE.store(prefs::on(S::Offline), Relaxed);
     prefs::all().save() != was
 }
 
@@ -154,10 +157,32 @@ pub fn again() {
 
 /// Has the parts that do not look by themselves follow. `has`: whether one of these is another one.
 fn apply(has: &dyn Fn(&[S]) -> bool, last: bool) {
-    if has(&[S::Thickness, S::BarEnds, S::BarRadius, S::BarConcave, S::BarShadow, S::ShadowAlpha]) {
+    OFFLINE.store(is_on(S::Offline), Relaxed);
+    if has(&[S::Thickness, S::BarEnds, S::BarRadius, S::BarConcave, S::BarShadow, S::ShadowAlpha, S::ShadowWay, S::BarSide, S::BarOff, S::BarFar, S::BarHide, S::BarRoom]) {
         bar::reshape(last);
     }
-    if has(&[S::TimeFormat, S::DateFormat]) {
+    if has(&[S::Rounds, S::RoundSize]) {
+        bar::round();
+    }
+    if has(&[S::TuneWho, S::TuneFirst]) {
+        bar::playing();
+    }
+    if last && has(&[S::DayOwn, S::Sunrise, S::Sunset, S::LightPlan, S::LightDay, S::LightNight, S::Place, S::WeatherOn]) {
+        day::look(true);
+    }
+    if last && has(&[S::Start, S::Middle, S::End, S::WeatherOn, S::Place, S::Fahrenheit]) {
+        bar::look_around();
+    }
+    if last && has(&[S::NoteHours]) {
+        inbox::seen();
+    }
+    if has(&[S::OsdMic]) {
+        bar::hear_mic();
+    }
+    if last && has(&[S::WallInk]) {
+        wall::ground();
+    }
+    if has(&[S::TimeFormat, S::DateFormat, S::ClockLook]) {
         bar::minute();
     }
     if has(&[S::LightCable]) {
@@ -172,10 +197,10 @@ fn apply(has: &dyn Fn(&[S]) -> bool, last: bool) {
     if has(&[S::Start, S::Middle, S::End, S::MonProcess]) {
         bar::watch_monitor();
     }
-    if has(&[S::NotePlace, S::NoteX, S::NoteY, S::NoteScale, S::NoteApp, S::NoteButtons]) || last && has(&[S::UiScale]) {
+    if has(&[S::NotePlace, S::NoteX, S::NoteY, S::NoteScale, S::NoteApp, S::NoteButtons, S::NoteWide]) || last && has(&[S::UiScale, S::TypeScale, S::NoteFollow]) {
         toasts::screens();
     }
-    if last && has(&[S::PureBlack, S::SyncApps]) {
+    if last && has(&[S::PureBlack, S::SyncApps, S::ShellMode, S::Contrast]) {
         wall::settled(has(&[S::SyncApps]) && is_on(S::SyncApps));
     }
     if last && has(&[S::Rotate, S::RotateEvery]) {

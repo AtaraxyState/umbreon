@@ -1,4 +1,4 @@
-//! The bar at the top of a screen. What is on it, and where, is chosen: at first launcher, wallpaper, workspaces; the clock;
+//! The bar at the top of a screen, or at its bottom. What is on it, and where, is chosen: at first launcher, wallpaper, workspaces; the clock;
 //! then media, tray icons, notifications, clipboard, network, Bluetooth, volume, battery, control centre and session.
 use crate::canvas::*;
 use crate::font::Face;
@@ -31,7 +31,8 @@ pub fn height() -> f32 {
 pub fn form() -> (Form, f32) {
     let f = prefs::num(S::BarRadius);
     let most = height() / 2.0;
-    match (prefs::on(S::BarConcave), prefs::num(S::BarEnds) > 0.0) {
+    // Away from the edge of the screen there is nothing to flow out of.
+    match (prefs::on(S::BarConcave) && prefs::num(S::BarOff) <= 0.0, prefs::num(S::BarEnds) > 0.0) {
         (true, true) => (Form::Flared, f.min(most)),
         (true, false) => (Form::Full, f.min(most)),
         _ => (Form::Round, f.min(most)),
@@ -44,6 +45,11 @@ pub fn ends() -> f32 {
     (prefs::num(S::BarEnds) - if form == Form::Flared { f } else { 0.0 }).max(0.0)
 }
 
+/// The bar is at the bottom of the screen, and so is what hangs from it.
+pub fn low() -> bool {
+    prefs::pick(S::BarSide) == 1
+}
+
 /// What hangs below the bar at its ends.
 pub fn bulge() -> f32 {
     let (form, f) = form();
@@ -52,10 +58,11 @@ pub fn bulge() -> f32 {
 
 /// Room below for the shadow.
 pub const BELOW: f32 = 16.0;
-const CAPSULE: f32 = 0.76;
 const GLYPH: f32 = 16.0;
 /// Between a widget and the end of the light under it.
 const PAD: f32 = 6.0;
+/// A capsule this round is a pill, however high.
+const PILL_ROUND: f32 = 60.0;
 const PILL: f32 = 16.0;
 
 pub const LAUNCHER: Id = Id(20, 0);
@@ -74,6 +81,28 @@ pub const CONTROL: Id = Id(32, 0);
 pub const SESSION: Id = Id(33, 0);
 pub const LIGHT: Id = Id(34, 0);
 pub const MONITOR: Id = Id(35, 0);
+pub const CAFFEINE: Id = Id(36, 0);
+pub const NIGHT: Id = Id(37, 0);
+pub const POWER: Id = Id(38, 0);
+pub const CAPTURE: Id = Id(39, 0);
+pub const SETTINGS: Id = Id(40, 0);
+pub const THEME: Id = Id(41, 0);
+pub const WEATHER: Id = Id(42, 0);
+
+/// What only some of those tell, read when one of them is on the bar.
+#[derive(Clone, PartialEq, Debug)]
+pub struct More {
+    pub awake: bool,
+    pub night: bool,
+    /// Saver, balanced, performance.
+    pub power: Option<u8>,
+    pub light: bool,
+    pub sky: Option<(char, String)>,
+}
+
+impl More {
+    pub const NONE: More = More { awake: false, night: false, power: None, light: false, sky: None };
+}
 
 /// How busy the computer is, and the process the settings name, once a second.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -148,6 +177,7 @@ pub struct Shown {
     /// How bright the first screen that says it is.
     pub light: Option<f32>,
     pub monitor: Option<Sysmon>,
+    pub more: More,
 }
 
 pub fn battery_icon(level: u8, charging: bool) -> char {
@@ -201,6 +231,8 @@ struct Light {
 
 /// Distance from the bar's outline, negative inside. `b` holds the flares at the top; `f` is their radius.
 fn outline(x: f32, y: f32, b: &R, f: f32, form: Form) -> f32 {
+    // At the bottom of the screen everything is upside down.
+    let y = if low() { b.y + b.bottom() - y } else { y };
     // Between two edges that meet, the flare is a square less the disc whose centre is its far corner.
     let flare = |near: f32, y: f32| {
         let (dx, dy) = (near, y - f);
@@ -230,12 +262,17 @@ fn outline(x: f32, y: f32, b: &R, f: f32, form: Form) -> f32 {
 
 /// The bar's shadow alone, for a window the mouse goes through.
 pub fn shadow(c: &mut Canvas, b: R, f: f32, form: Form, k: f32) {
-    let (soft, down, dark) = (SHADOW * k, SHADOW_DOWN * k, shade());
-    let out = r(b.x - soft, b.y, b.w + 2.0 * soft, b.h + soft + down + if form == Form::Full { f } else { 0.0 });
+    let (soft, dark, (side, down)) = (SHADOW * k, shade(), fall());
+    let (side, down) = (side * k, down * k);
+    let more = soft + down.abs() + if form == Form::Full { f } else { 0.0 };
+    // Away from the edge of the screen there is a shadow on that side too.
+    let near = if form == Form::Round { soft + down.abs() } else { 0.0 };
+    let (up, below) = if low() { (more, near) } else { (near, more) };
+    let out = r(b.x - soft - side.abs(), b.y - up, b.w + 2.0 * (soft + side.abs()), b.h + up + below);
     c.each(&out, |x, y, p| {
         let hole = smoothstep(-0.85, 0.85, outline(x, y, &b, f, form));
         if hole > 0.0 {
-            let a = 1.0 - smoothstep(-soft, soft, outline(x, y - down, &b, f, form));
+            let a = 1.0 - smoothstep(-soft, soft, outline(x - side, y - down, &b, f, form));
             over(p, ink(0, a * hole * dark));
         }
     });
@@ -252,18 +289,38 @@ pub fn shape(c: &mut Canvas, b: R, f: f32, form: Form, rgb: u32, alpha: f32) {
         Form::Round => c.fill(b, f, rgb, alpha),
         Form::Full => {
             c.fill(b, 0.0, rgb, alpha);
-            ends(c, b.bottom());
+            ends(c, if low() { b.y - f } else { b.bottom() });
         }
         Form::Flared => {
-            c.corners(r(b.x + f, b.y, b.w - 2.0 * f, b.h), [0.0, 0.0, f, f], rgb, alpha);
-            ends(c, b.y);
+            c.corners(r(b.x + f, b.y, b.w - 2.0 * f, b.h), if low() { [f, f, 0.0, 0.0] } else { [0.0, 0.0, f, f] }, rgb, alpha);
+            ends(c, if low() { b.bottom() - f } else { b.y });
         }
     }
 }
 
+/// A line `wide` inside the bar's outline.
+fn rim(c: &mut Canvas, b: R, f: f32, form: Form, wide: f32, rgb: u32) {
+    let hang = if form == Form::Full { f } else { 0.0 };
+    let out = if low() { r(b.x, b.y - hang, b.w, b.h + hang) } else { r(b.x, b.y, b.w, b.h + hang) };
+    let mut part = |q: R| {
+        c.each(&q, |x, y, p| {
+            let d = outline(x, y, &b, f, form);
+            over(p, ink(rgb, (0.5 - d).clamp(0.0, 1.0) * (0.5 + d + wide).clamp(0.0, 1.0)));
+        })
+    };
+    // Only near the edges: the middle of a bar is long.
+    let near = f.max(wide) + 2.0;
+    part(r(out.x, out.y, near + f, out.h));
+    part(r(out.right() - near - f, out.y, near + f, out.h));
+    let (x, w) = (out.x + near + f, out.w - 2.0 * (near + f));
+    part(r(x, b.y, w, wide + 1.0));
+    part(r(x, b.bottom() - wide - 1.0, w, wide + 1.0));
+}
+
 impl Motion {
     fn step(&mut self, s: &Spaces, u: &mut Ui) {
-        let full = |i: usize| u.s(PILL) * if i == s.shown { 2.2 } else { 1.0 };
+        let pill = u.s(PILL * prefs::num(S::PillSize));
+        let full = |i: usize| pill * if i == s.shown { 2.2 } else { 1.0 };
         if self.to != *s || take(&mut self.moved) {
             if self.pills.is_empty() {
                 self.pills = (0..s.count).map(|i| Pill { now: full(i), from: full(i), gone: false }).collect();
@@ -364,6 +421,13 @@ fn named(name: &str) -> Option<Widget> {
         "control-center" => Widget::One(CONTROL),
         "session" => Widget::One(SESSION),
         "system-monitor" => Widget::Monitor,
+        "caffeine" => Widget::One(CAFFEINE),
+        "nightlight" => Widget::One(NIGHT),
+        "power-profile" => Widget::One(POWER),
+        "screenshot" => Widget::One(CAPTURE),
+        "settings" => Widget::One(SETTINGS),
+        "theme-mode" => Widget::One(THEME),
+        "weather" => Widget::One(WEATHER),
         _ => return None,
     })
 }
@@ -373,31 +437,51 @@ fn words() -> f32 {
     BODY * prefs::num(S::BarFont)
 }
 
+fn face() -> Face {
+    [Face::Regular, Face::Medium, Face::Bold][prefs::pick(S::BarWeight)]
+}
+
+/// The colours of labels and of icons that say nothing by theirs.
+fn inks(p: &Palette) -> (u32, u32) {
+    let inside = p.chosen(S::CapInk).filter(|_| prefs::on(S::Capsules));
+    let text = inside.or(p.chosen(S::BarInk)).unwrap_or(p.on_surface);
+    (text, inside.or(p.chosen(S::BarIcons)).unwrap_or(text))
+}
+
 impl Shown {
     /// The icon and the text of a widget, and its colour. None: there is nothing to show.
     fn look(&self, id: Id, p: &Palette) -> Option<(Option<char>, String, u32)> {
         let on = p.on_surface;
         let plain = |g: char| Some((Some(g), String::new(), on));
+        let said = |s: S, t: &str| if prefs::on(s) { String::from(t) } else { String::new() };
         match id {
             LAUNCHER => plain(icons::SEARCH),
             WALLPAPER => plain(icons::WALLPAPER_SELECTOR),
             CLOCK => Some((None, self.clock.clone(), on)),
             SESSION => plain(icons::SHUTDOWN),
             CONTROL => plain(icons::NOCTALIA),
-            BATTERY => self.battery.map(|(level, charging)| (Some(battery_icon(level, charging)), format!("{level}%"), if level <= 15 && !charging { p.error } else { on })),
-            VOLUME => self.sound.map(|(level, muted)| (Some(speaker(level, muted)), format!("{}%", round(level * 100.0) as i32), on)),
-            LIGHT => self.light.map(|l| (Some(if l < 0.4 { icons::BRIGHTNESS_LOW } else { icons::BRIGHTNESS_HIGH }), format!("{}%", round(l * 100.0) as i32), on)),
-            BLUETOOTH => self.blue.and_then(|(is_on, n)| plain(if !is_on { icons::BLUETOOTH_OFF } else if n > 0 { icons::BLUETOOTH_CONNECTED } else { icons::BLUETOOTH })),
+            BATTERY => self.battery.filter(|b| !(b.1 && prefs::on(S::BatPlugged) || b.0 >= 100 && prefs::on(S::BatFull))).map(|(level, charging)| (Some(battery_icon(level, charging)), said(S::BatLabel, &format!("{level}%")), if level as f32 <= prefs::num(S::BatWarn) && !charging { p.error } else { on })),
+            VOLUME => self.sound.map(|(level, muted)| (Some(speaker(level, muted)), if muted && prefs::on(S::VolMute) { String::new() } else { said(S::VolLabel, &format!("{}%", round(level * 100.0) as i32)) }, on)),
+            LIGHT => self.light.map(|l| (Some(if l < 0.4 { icons::BRIGHTNESS_LOW } else { icons::BRIGHTNESS_HIGH }), said(S::LightLabel, &format!("{}%", round(l * 100.0) as i32)), on)),
+            BLUETOOTH => self.blue.filter(|b| b.1 > 0 || !prefs::on(S::BlueNone)).and_then(|(is_on, n)| plain(if !is_on { icons::BLUETOOTH_OFF } else if n > 0 { icons::BLUETOOTH_CONNECTED } else { icons::BLUETOOTH })),
             NETWORK => {
                 let net = match self.net {
                     Net::Off => icons::WIFI_OFF,
                     Net::Cable => icons::ETHERNET,
                     Net::Wifi(n) => wifi_icon(n),
                 };
-                Some((Some(net), self.net_name.clone(), on))
+                Some((Some(net), said(S::NetLabel, &self.net_name), on))
             }
             CLIPBOARD => plain(icons::CLIPBOARD),
+            BELL if !self.unread && prefs::on(S::BellNone) => None,
             BELL => plain(if self.quiet { icons::BELL_OFF } else { icons::BELL }),
+            CAFFEINE => plain(if self.more.awake { icons::CAFFEINE_ON } else { icons::CAFFEINE_OFF }),
+            NIGHT => plain(if self.more.night { icons::NIGHTLIGHT_ON } else { icons::NIGHTLIGHT_OFF }),
+            POWER => self.more.power.and_then(|n| plain([icons::POWERSAVER, icons::BALANCED, icons::PERFORMANCE][(n as usize).min(2)])),
+            CAPTURE => plain(icons::SCREENSHOT),
+            SETTINGS => plain(icons::SETTINGS),
+            THEME => plain(if self.more.light { icons::SUN } else { icons::MOON }),
+            WEATHER => self.more.sky.as_ref().map(|(icon, t)| (Some(*icon), t.clone(), on)),
             _ => None,
         }
     }
@@ -433,7 +517,7 @@ impl Shown {
 
     /// Each gauge: where its text starts and how wide it is.
     fn gauge_wide(u: &Ui, text: &str, most: &str) -> f32 {
-        u.wide(Face::Medium, words(), text).max(u.wide(Face::Medium, words(), most))
+        u.wide(face(), words(), text).max(u.wide(face(), words(), most))
     }
 
     /// As many whole gauges as fit in `room`: their width.
@@ -461,10 +545,11 @@ impl Shown {
                 self.wide(u, g, &label)
             }
             // Room for four workspaces at least, so that what follows does not move each time one comes.
-            Widget::Spaces => (m.pills.iter().map(|p| round(p.now) + u.s(XS).min(round(p.now))).sum::<f32>() - u.s(XS)).max(round(u.s(PILL) * 5.2 + u.s(XS) * 3.0)),
+            Widget::Spaces => (m.pills.iter().map(|p| round(p.now) + u.s(XS).min(round(p.now))).sum::<f32>() - u.s(XS)).max(round(u.s(PILL * prefs::num(S::PillSize)) * 5.2 + u.s(XS) * 3.0)),
             Widget::Tray if self.tray.is_empty() => return None,
             Widget::Tray => self.tray.len() as f32 * (u.s(GLYPH) + u.s(prefs::num(S::BarGap))) - u.s(prefs::num(S::BarGap)),
-            Widget::Media => (u.wide(Face::Medium, words(), self.playing()) + u.s(GLYPH) + u.s(XS)).min(u.s(220.0)),
+            Widget::Media if self.media.is_none() && prefs::on(S::TuneIdle) => return None,
+            Widget::Media => (u.wide(face(), words(), self.playing()) + u.s(GLYPH) + u.s(XS)).min(u.s(prefs::num(S::TuneWide))),
             Widget::Monitor => {
                 let g = self.gauges();
                 if g.is_empty() {
@@ -480,10 +565,14 @@ impl Shown {
         let (form, f) = form();
         let f = u.s(f);
         shape(&mut u.c, b, f, form, u.p.surface, prefs::num(S::BarAlpha));
+        let line = u.outline(S::BarEdge);
+        if line > 0.0 {
+            rim(&mut u.c, b, f, form, line, u.p.edge(S::BarEdgeInk));
+        }
         let side = u.s(prefs::num(S::BarPad)) + if form == Form::Flared { f } else { 0.0 };
         // What is on the bar has its own scale.
         u.k *= prefs::num(S::BarScale);
-        let caps = if prefs::on(S::Capsules) { u.s(PAD) } else { 0.0 };
+        let caps = if prefs::on(S::Capsules) { u.s(prefs::num(S::CapPad)) } else { 0.0 };
         let gap = u.s(prefs::num(S::BarGap));
         m.step(spaces, u);
 
@@ -528,9 +617,14 @@ impl Shown {
 
     #[allow(clippy::too_many_arguments)]
     fn widget(&self, u: &mut Ui, m: &Motion, b: &R, x: f32, wide: f32, w: Widget, spaces: &Spaces, caps: f32, pics: &mut dyn Pictures) {
-        if caps > 0.0 {
+        if prefs::on(S::Capsules) {
             let h = capsule(b.h);
-            u.c.fill(r(x, round(b.cy() - h / 2.0), wide, h), h / 2.0, u.p.surface_container, 1.0);
+            let (q, rad) = (r(x, round(b.cy() - h / 2.0), wide, h), rounded(u, h).min(wide / 2.0));
+            u.c.fill(q, rad, u.p.chosen(S::CapFill).unwrap_or(u.p.surface_container), prefs::num(S::CapAlpha));
+            let line = u.outline(S::CapLine);
+            if let Some(c) = u.p.chosen(S::CapEdge).filter(|_| line > 0.0) {
+                u.c.border(q, rad, line, c, 1.0);
+            }
         }
         let (x, wide) = (x + caps, wide - 2.0 * caps);
         let (size, gap) = (u.s(GLYPH), u.s(prefs::num(S::BarGap)));
@@ -544,7 +638,9 @@ impl Shown {
                 }
             }
             Widget::Spaces => {
-                let (pill, mut x, mut i) = (u.s(PILL), x, 0);
+                let (pill, mut x, mut i) = (u.s(PILL * prefs::num(S::PillSize)), x, 0);
+                let role = |s: S| u.p.chosen(s).unwrap_or(u.p.secondary);
+                let (on, used, free) = (role(S::PillOn), role(S::PillUsed), role(S::PillFree));
                 for p in &m.pills {
                     // The place among those that stay; one that is gone has none.
                     let n = if p.gone { usize::MAX } else { i };
@@ -558,14 +654,14 @@ impl Shown {
                     let q = r(x, round(b.cy() - h / 2.0), w, h);
                     let i = n;
                     let (fill, alpha) = match i {
-                        _ if i >= spaces.count => (u.p.secondary, 0.55),
-                        _ if i == spaces.shown && spaces.focused => (u.p.primary, 1.0),
+                        _ if i >= spaces.count => (free, 0.55),
+                        _ if i == spaces.shown && spaces.focused => (on, 1.0),
                         _ if u.hot == Some(id) => (u.p.hover, 1.0),
-                        _ if i == spaces.shown || spaces.used >> i & 1 != 0 => (u.p.secondary, 1.0),
-                        _ => (u.p.secondary, 0.55),
+                        _ if i == spaces.shown || spaces.used >> i & 1 != 0 => (used, 1.0),
+                        _ => (free, 0.55),
                     };
                     u.c.fill(q, h / 2.0, fill, alpha * seen);
-                    if seen > 0.6 && i < spaces.count {
+                    if seen > 0.6 && i < spaces.count && prefs::on(S::PillLabels) {
                         u.centred(Face::Bold, MINI, &format!("{}", i + 1), q.cx(), q.cy(), w, u.p.surface, (seen - 0.6) / 0.4);
                     }
                     if i < spaces.count {
@@ -588,17 +684,17 @@ impl Shown {
             }
             Widget::Media => {
                 let (icon, colour) = match &self.media {
-                    Some(p) => (icons::DISC, if p.playing { u.p.on_surface } else { u.p.on_surface_variant }),
+                    Some(p) => (icons::DISC, if p.playing { inks(u.p).0 } else { u.p.on_surface_variant }),
                     None => (icons::MUSIC_OFF, u.p.on_surface_variant),
                 };
                 let lead = size + u.s(XS);
                 self.glow(u, m, b, x, x + wide, MEDIA);
                 let q = r(x, round(b.cy() - size / 2.0), size, size);
-                match self.media.as_ref().and_then(|p| pics.get(p.art, size as i32)) {
+                match self.media.as_ref().filter(|_| !prefs::on(S::TuneArt)).and_then(|p| pics.get(p.art, size as i32)) {
                     Some(p) => u.c.picture(p, q, size / 2.0, 1.0),
                     None => u.icon(icon, GLYPH, q.cx(), b.cy(), u.p.on_surface_variant, 1.0),
                 }
-                u.label(Face::Medium, words(), self.playing(), x + lead, b.cy(), wide - lead, colour, 1.0);
+                u.label(face(), words(), self.playing(), x + lead, b.cy(), wide - lead, colour, 1.0);
             }
             Widget::Monitor => {
                 self.glow(u, m, b, x, x + wide, MONITOR);
@@ -607,11 +703,11 @@ impl Shown {
                     if at + u.s(GLYPH) + u.s(XS) + Self::gauge_wide(u, &t, most) > x + wide + 0.5 {
                         break;
                     }
-                    let ink = if g == icons::APP_WINDOW { u.p.primary } else { u.p.on_surface };
-                    u.icon(g, GLYPH, at + u.s(GLYPH) / 2.0, b.cy(), ink, 1.0);
+                    let (ink, lead) = if g == icons::APP_WINDOW { (u.p.primary, u.p.primary) } else { inks(u.p) };
+                    u.icon(g, GLYPH, at + u.s(GLYPH) / 2.0, b.cy(), lead, 1.0);
                     at += u.s(GLYPH) + u.s(XS);
                     let w = Self::gauge_wide(u, &t, most);
-                    u.label(Face::Medium, words(), &t, at, b.cy(), w + 1.0, ink, 1.0);
+                    u.label(face(), words(), &t, at, b.cy(), w + 1.0, ink, 1.0);
                     at += w + u.s(SM);
                 }
             }
@@ -620,7 +716,7 @@ impl Shown {
 
     fn wide(&self, u: &Ui, g: Option<char>, label: &str) -> f32 {
         let a = if g.is_some() { u.s(GLYPH) } else { 0.0 };
-        let b = u.wide(Face::Medium, words(), label);
+        let b = u.wide(face(), words(), label);
         a + b + if a > 0.0 && b > 0.0 { u.s(XS) } else { 0.0 }
     }
 
@@ -628,7 +724,7 @@ impl Shown {
     fn glow(&self, u: &mut Ui, m: &Motion, b: &R, x: f32, end: f32, id: Id) {
         let (pad, h, gap) = (u.s(PAD), capsule(b.h), u.s(prefs::num(S::BarGap)));
         if prefs::on(S::BarGlow) {
-            u.c.fill(r(x - pad, round(b.cy() - h / 2.0), end - x + 2.0 * pad, h), h / 2.0, u.p.on_surface, 0.1 * m.light(id));
+            u.c.fill(r(x - pad, round(b.cy() - h / 2.0), end - x + 2.0 * pad, h), rounded(u, h), inks(u.p).0, 0.1 * m.light(id));
         }
         u.hit(r(x - gap / 2.0, b.y, end - x + gap, b.h), id);
     }
@@ -638,18 +734,26 @@ impl Shown {
     fn item(&self, u: &mut Ui, m: &Motion, b: &R, x: f32, id: Id, g: Option<char>, label: &str, ink: u32) {
         let end = x + self.wide(u, g, label);
         self.glow(u, m, b, x, end, id);
+        // A colour that means something stays.
+        let (ink, lead) = if ink == u.p.on_surface { inks(u.p) } else { (ink, ink) };
         let mut at = x;
         if let Some(g) = g {
-            u.icon(g, GLYPH, x + u.s(GLYPH) / 2.0, b.cy(), ink, 1.0);
+            u.icon(g, GLYPH, x + u.s(GLYPH) / 2.0, b.cy(), lead, 1.0);
             at += u.s(GLYPH) + u.s(XS);
         }
         if !label.is_empty() {
-            u.label(Face::Medium, words(), label, at, b.cy(), end - at + 1.0, ink, 1.0);
+            u.label(face(), words(), label, at, b.cy(), end - at + 1.0, ink, 1.0);
         }
     }
 }
 
 /// How high the light under a widget is.
 fn capsule(h: f32) -> f32 {
-    round(h * CAPSULE).max(1.0)
+    round(h * prefs::num(S::CapTall)).max(1.0)
+}
+
+/// The corners of a capsule this high.
+fn rounded(u: &Ui, h: f32) -> f32 {
+    let v = prefs::num(S::CapRound);
+    if v >= PILL_ROUND { h / 2.0 } else { u.s(v).min(h / 2.0) }
 }

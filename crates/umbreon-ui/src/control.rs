@@ -42,6 +42,12 @@ pub const TABS: [(&str, char, &str); 11] = [
     ("notifications", icons::BELL, "Notifications"),
 ];
 const HOME: usize = 0;
+const WEATHER: usize = 8;
+
+/// Whether this page has its button. A hidden one still opens from the bar.
+fn there(n: usize) -> bool {
+    n == HOME || !prefs::list(S::HiddenTabs).iter().any(|t| t == TABS[n].0) && (n != WEATHER || prefs::on(S::WeatherOn))
+}
 
 /// Something to do that leaves the panel open.
 #[derive(Clone, PartialEq, Debug)]
@@ -419,7 +425,7 @@ impl Panel for Control {
     }
 
     fn hangs(&self) -> bool {
-        true
+        prefs::pick(S::ControlAt) == 0
     }
 
     fn open(&mut self, context: &str, _: f32) {
@@ -433,11 +439,11 @@ impl Panel for Control {
 
     fn draw(&mut self, u: &mut Ui, b: R, pics: &mut dyn Pictures) {
         self.rails.clear();
-        u.hanging(b);
+        u.body(b, self.hangs());
         let side = at(u, &b, 14.0, 14.0, 56.0, 492.0);
         u.card(side);
-        for (i, (_, g, _)) in TABS.iter().enumerate() {
-            let (q, id) = (at(u, &b, 26.0, 26.0 + 36.0 * i as f32, 32.0, 32.0), Id(TAB, i as u32));
+        for (row, (i, (_, g, _))) in TABS.iter().enumerate().filter(|t| there(t.0)).enumerate() {
+            let (q, id) = (at(u, &b, 26.0, 26.0 + 36.0 * row as f32, 32.0, 32.0), Id(TAB, i as u32));
             // The network's icon tells its state.
             let g = match (&self.info.net, i) {
                 (Net::Cable, 6) => icons::ETHERNET,
@@ -483,15 +489,15 @@ impl Panel for Control {
             }
             return Go::Draw;
         }
-        let to = match k {
+        let step = match k {
             Key::Escape if self.menu.take().is_some() => return Go::Draw,
             Key::Escape => return Go::Close,
-            Key::Tab if m.shift => (self.tab + n - 1) % n,
-            Key::Tab => (self.tab + 1) % n,
-            Key::Up => (self.tab + n - 1) % n,
-            Key::Down => (self.tab + 1) % n,
+            Key::Tab if m.shift => n - 1,
+            Key::Tab | Key::Down => 1,
+            Key::Up => n - 1,
             _ => return Go::Stay,
         };
+        let to = (1..=n).map(|i| (self.tab + i * step) % n).find(|t| there(*t)).unwrap_or(HOME);
         self.go(to, now);
         Go::Act(Act::Tab(to))
     }

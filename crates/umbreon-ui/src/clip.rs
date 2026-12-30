@@ -476,6 +476,9 @@ impl Clip {
             u.c.fill(b, u.rad(RADIUS_MD), p.hover, 1.0);
             Some(p.on_hover)
         } else {
+            if prefs::on(S::ListFill) {
+                u.c.fill(b, u.rad(RADIUS_MD), p.surface_container, 1.0);
+            }
             None
         };
         u.hit(b, id);
@@ -547,7 +550,7 @@ impl Clip {
         let Some((_, text, cut)) = self.body.as_ref().filter(|b| b.0 == e.id) else { return };
         if (self.lines.0, self.lines.1) != (e.id, v.w) {
             let t = if text.trim().is_empty() { "(empty text payload)" } else { text.as_str() };
-            self.lines = (e.id, v.w, u.f.wrap(Face::Regular, t, BODY * u.k, v.w, LETTERS));
+            self.lines = (e.id, v.w, u.f.wrap(Face::Regular, t, crate::style::text(BODY) * u.k, v.w, LETTERS));
         }
         let colour = if e.kind == Kind::Text { css(&e.title) } else { None };
         let (line, box_h) = (u.s(LINE), if colour.is_some() { u.s(80.0) + u.s(SM + 1.0) } else { 0.0 });
@@ -581,6 +584,10 @@ impl Panel for Clip {
         (WIDE, TALL)
     }
 
+    fn hangs(&self) -> bool {
+        prefs::pick(S::ClipAt) == 0
+    }
+
     fn open(&mut self, _: &str, now: f32) {
         self.field.set("");
         (self.selected, self.focus, self.blink, self.ask, self.body) = (0, true, now, None, None);
@@ -589,7 +596,7 @@ impl Panel for Clip {
     }
 
     fn draw(&mut self, u: &mut Ui, b: R, pics: &mut dyn Pictures) {
-        u.panel(b);
+        u.body(b, self.hangs());
         u.c.alpha = u.inside;
         self.k = u.k;
         self.wanted.clear();

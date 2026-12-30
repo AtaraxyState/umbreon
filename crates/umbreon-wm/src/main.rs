@@ -30,7 +30,11 @@ mod center;
 #[cfg(windows)]
 mod clip;
 #[cfg(windows)]
+mod corners;
+#[cfg(windows)]
 mod crypt;
+#[cfg(windows)]
+mod day;
 #[cfg(windows)]
 mod dns;
 #[cfg(windows)]

@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use core::ptr::{null, null_mut};
 use umbreon_ui::canvas::*;
 use umbreon_ui::font::Fonts;
-use umbreon_ui::prefs::{S, num};
+use umbreon_ui::prefs::{S, num, on};
 pub use umbreon_ui::osd::*;
 use umbreon_ui::style::*;
 use umbreon_ui::ui::*;
@@ -48,23 +48,32 @@ pub fn busy() -> bool {
 /// Shows `n`, or changes what is shown. The caller hides it with `hide` after a while.
 pub fn show(n: Note) {
     unsafe {
+        // Of another form, it starts again.
+        if (*(&raw const NOTE)).as_ref().is_some_and(|o| o.size() != n.size()) {
+            for p in (*(&raw mut PANES)).drain(..) {
+                DestroyWindow(p.h);
+            }
+        }
+        let ((wide, high), (x, y)) = (n.size(), n.place());
         NOTE = Some(n);
         DIRTY = true;
         if PANES.is_empty() {
             let m = screen::read();
-            for i in 0..m.n {
+            let only = on(S::OsdFollow).then(crate::bar::front);
+            for i in (0..m.n).filter(|i| only.is_none_or(|n| n == *i)) {
                 let k = keep::scale(m.dpi[i]) * num(S::OsdScale);
                 let px = |v: f32| (v * k + 0.5) as i32;
                 let away = |s: S| (num(s) * m.dpi[i] as f32 / 96.0 + 0.5) as i32;
-                let (w, h, mon) = (px(WIDTH), px(HEIGHT), m.rect[i]);
-                let bar = crate::taskbar::thickness(m.dpi[i] as f64 / 96.0);
+                let (w, h, mon) = (px(wide), px(high), m.rect[i]);
+                let free = crate::taskbar::room(&mon, m.dpi[i] as f64 / 96.0);
+                // In the middle of the screen, not of what is left of it.
+                let (top, end) = if y == 0 { (mon.t, mon.b) } else { (free.t, free.b) };
                 let along = |side: i32, from: i32, to: i32, size: i32, gap: i32| match side {
                     -1 => from + gap,
                     1 => to - gap - size,
                     _ => from + (to - from - size) / 2,
                 };
-                let (x, y) = place();
-                let r = Rect::at(along(x, mon.l, mon.r, w, away(S::OsdX)), along(y, mon.t + if y < 0 { bar } else { 0 }, mon.b, h, away(S::OsdY)), w, h);
+                let r = Rect::at(along(x, mon.l, mon.r, w, away(S::OsdX)), along(y, top, end, h, away(S::OsdY)), w, h);
                 let Some(sheet) = Sheet::new(w, h) else { continue };
                 // The mouse goes through it.
                 let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;

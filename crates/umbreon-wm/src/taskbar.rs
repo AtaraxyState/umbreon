@@ -4,6 +4,8 @@ use alloc::vec::Vec;
 use core::mem::{size_of, zeroed};
 use core::ptr::{null, null_mut};
 use strip_core::Rect;
+use umbreon_ui::bar::low;
+use umbreon_ui::prefs::{self, S};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -11,7 +13,27 @@ use windows_sys::w;
 
 /// Height of the bar on a monitor of this scale.
 pub fn thickness(scale: f64) -> i32 {
-    (umbreon_ui::prefs::num(umbreon_ui::prefs::S::Thickness) as f64 * scale + 0.5) as i32
+    px(S::Thickness, scale)
+}
+
+fn px(s: S, scale: f64) -> i32 {
+    (prefs::num(s) as f64 * scale + 0.5) as i32
+}
+
+/// From the edge of the screen to the bar.
+pub fn off(scale: f64) -> i32 {
+    px(S::BarOff, scale)
+}
+
+/// The room the bar keeps for itself: none if it hides or floats over windows.
+fn kept(scale: f64) -> i32 {
+    if prefs::pick(S::BarHide) != 0 || !prefs::on(S::BarRoom) { 0 } else { off(scale) + thickness(scale) + px(S::BarFar, scale) }
+}
+
+/// What is left of a monitor beside the bar.
+pub fn room(mon: &Rect, scale: f64) -> Rect {
+    let n = kept(scale);
+    if low() { Rect::new(mon.l, mon.t, mon.r, mon.b - n) } else { Rect::new(mon.l, mon.t + n, mon.r, mon.b) }
 }
 
 pub fn pid(h: HWND) -> u32 {
@@ -85,12 +107,17 @@ pub fn by_itself(on: Option<bool>) -> bool {
     }
 }
 
-/// Asks Explorer to keep the bar's room free, for maximized windows and dialogs. It must find its own taskbar first, not the
+/// Asks Explorer to keep the room of the bar on this monitor free, if it wants any, for maximized windows and dialogs. It must find its own taskbar first, not the
 /// window `tray` puts in front of it. Forgotten by Explorer when the bar's window goes.
-pub fn reserve(h: HWND, r: Rect) {
+pub fn reserve(h: HWND, mon: &Rect, scale: f64) {
+    let n = kept(scale);
+    if n == 0 {
+        return free(h);
+    }
+    let r = if low() { Rect::new(mon.l, mon.b - n, mon.r, mon.b) } else { Rect::new(mon.l, mon.t, mon.r, mon.t + n) };
     unsafe {
         let mut a: APPBARDATA = zeroed();
-        (a.cbSize, a.hWnd, a.uEdge) = (size_of::<APPBARDATA>() as u32, h, ABE_TOP);
+        (a.cbSize, a.hWnd, a.uEdge) = (size_of::<APPBARDATA>() as u32, h, if low() { ABE_BOTTOM } else { ABE_TOP });
         SHAppBarMessage(ABM_NEW, &mut a);
         (a.rc.left, a.rc.top, a.rc.right, a.rc.bottom) = (r.l, r.t, r.r, r.b);
         SHAppBarMessage(ABM_SETPOS, &mut a);

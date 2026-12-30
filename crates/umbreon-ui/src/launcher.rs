@@ -18,6 +18,10 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 
 pub const HEIGHT: f32 = 620.0;
+
+fn on_top() -> bool {
+    prefs::pick(S::SearchAt) == 0
+}
 const TILE: f32 = 100.0;
 const COLUMNS: usize = 5;
 const WHEEL: f32 = 56.0;
@@ -117,6 +121,16 @@ const PROVIDERS: [(&str, char, &str); 10] = [
     ("/vpn", icons::SHIELD_LOCK, "VPN"),
     ("/file", icons::FOLDER, "Files"),
 ];
+/// What begins the names of providers: "/", or what someone types instead.
+fn sign() -> char {
+    prefs::text(S::Sign).chars().next().filter(char::is_ascii_punctuation).unwrap_or('/')
+}
+
+/// The name of a provider as it is typed.
+fn signed(prefix: &str) -> String {
+    alloc::format!("{}{}", sign(), prefix.trim_start_matches('/'))
+}
+
 /// What finds the DNS switch, besides its name.
 const DNS_WORDS: &str = "cloudflare dns 1.1.1.1 box resolveur sites bloques bloque debloquer telechargement on off activer desactiver";
 
@@ -350,7 +364,7 @@ impl Launcher {
 
     /// Opened, with something already typed: "/emo".
     pub fn begin(&mut self, context: &str, now: f32) {
-        self.field.set(context);
+        self.field.set(&if context.starts_with('/') { signed(context) } else { context.into() });
         if !context.is_empty() {
             self.field.insert(" ");
         }
@@ -393,7 +407,13 @@ impl Launcher {
     }
 
     fn list(&mut self) {
-        let typed = lower(self.field.text.trim_start());
+        let mut typed = lower(self.field.text.trim_start());
+        if let Some(rest) = typed.strip_prefix(sign()) {
+            typed = alloc::format!("/{rest}");
+        } else if typed.starts_with('/') {
+            // Only a character, then.
+            typed.insert(0, ' ');
+        }
         let was = self.prefix;
         let begins = |p: &str| typed.strip_prefix(p).map(|r| String::from(r.trim()));
         let hit = PROVIDERS.iter().find_map(|p| begins(p.0).map(|r| (p.0, r)));
@@ -418,7 +438,7 @@ impl Launcher {
                 for (prefix, icon, name) in PROVIDERS {
                     let s = score(q, &lower(&alloc::format!("{name} {prefix}")));
                     if s > NO {
-                        v.push(Self::plain(name, prefix, icon, What::Prefix(prefix), s));
+                        v.push(Self::plain(name, &signed(prefix), icon, What::Prefix(prefix), s));
                     }
                 }
             }
@@ -589,9 +609,21 @@ impl Launcher {
     fn view(&self) -> R {
         let (b, edge) = (&self.area, self.s(PADDING) + self.s(SM));
         let strip = if self.strip().is_empty() { 0.0 } else { self.s(CONTROL_SM) + self.s(SM) };
-        let top = b.y + edge + self.s(CONTROL_SM) + self.s(SM) + strip;
-        let bar = self.s(CONTROL_LG) + 2.0 * self.s(PADDING);
-        r(b.x + edge, top, b.w - 2.0 * edge, b.bottom() - edge - bar - self.s(SM) - top)
+        let top = self.head_at() + self.s(CONTROL_SM) + self.s(SM) + strip;
+        let end = if on_top() { b.bottom() - edge } else { self.card_at().y - self.s(SM) };
+        r(b.x + edge, top, b.w - 2.0 * edge, end - top)
+    }
+
+    /// Where one types, with what is beside it.
+    fn card_at(&self) -> R {
+        let (b, edge) = (&self.area, self.s(PADDING) + self.s(SM));
+        let high = self.s(CONTROL_LG) + 2.0 * self.s(PADDING);
+        r(b.x + edge, if on_top() { b.y + edge } else { b.bottom() - edge - high }, b.w - 2.0 * edge, high)
+    }
+
+    /// The top of the tabs.
+    fn head_at(&self) -> f32 {
+        if on_top() { self.card_at().bottom() + self.s(SM) } else { self.area.y + self.s(PADDING) + self.s(SM) }
     }
 
     /// Everything but an answer of the calculator can be shown as tiles.
@@ -631,7 +663,7 @@ impl Launcher {
 
     fn draw_all(&mut self, u: &mut Ui, b: R, pics: &mut dyn Pictures) {
         (self.area, self.k) = (b, u.k);
-        u.panel(b);
+        u.body(b, self.hangs());
         self.head(u);
         let v = self.view();
         let strip = self.strip();
@@ -642,7 +674,7 @@ impl Launcher {
         }
         self.results(u, v, pics);
 
-        let card = r(v.x, v.bottom() + u.s(SM), v.w, u.s(CONTROL_LG) + 2.0 * u.s(PADDING));
+        let card = self.card_at();
         u.card(card);
         let (side, pad) = (u.s(CONTROL_LG), u.s(PADDING));
         match pics.get(Pic::Avatar, side as i32) {
@@ -665,9 +697,9 @@ impl Launcher {
     }
 
     fn field_at(&self) -> R {
-        let v = self.view();
+        let v = self.card_at();
         let (side, pad, h) = (self.s(CONTROL_LG), self.s(PADDING), self.s(CONTROL));
-        let top = v.bottom() + self.s(SM);
+        let top = v.y;
         let x = v.x + pad + side + self.s(SM);
         let after = if prefs::on(S::SessionButton) { pad + side + self.s(SM) } else { pad };
         r(x, round(top + pad + (side - h) / 2.0), v.right() - after - x, h)
@@ -675,7 +707,7 @@ impl Launcher {
 
     fn head(&self, u: &mut Ui) {
         let edge = u.s(PADDING) + u.s(SM);
-        let (x, y, right) = (self.area.x + edge, self.area.y + edge, self.area.right() - edge);
+        let (x, y, right) = (self.area.x + edge, self.head_at(), self.area.right() - edge);
         let tabs = self.tabs();
         let mut names: Vec<(char, &str)> = tabs
             .iter()
@@ -690,7 +722,7 @@ impl Launcher {
         if !prefs::on(S::NavLabels) || prefs::num(S::LauncherWidth) < 712.0 {
             names.iter_mut().for_each(|n| n.1 = "");
         }
-        let overview = self.prefix.is_none() && self.field.text.starts_with('/');
+        let overview = self.prefix.is_none() && self.field.text.starts_with(sign());
         let on = if overview { tabs.len() } else { tabs.iter().position(|t| *t == self.tab).unwrap_or(0) };
         u.tabs(x, y, TAB, &names, on, None);
         let q = u.s(CONTROL_SM);
@@ -758,6 +790,9 @@ impl Launcher {
             u.c.fill(b, rad, u.p.hover, 1.0);
             (u.p.on_hover, u.p.on_hover, 0.7)
         } else {
+            if prefs::on(S::ListFill) {
+                u.c.fill(b, rad, u.p.surface_container, 1.0);
+            }
             (u.p.on_surface, u.p.on_surface_variant, 1.0)
         }
     }
@@ -852,7 +887,7 @@ impl Launcher {
                 self.slide = (if left || n < was { -1.0 } else { 1.0 }, Move::new(now, NORMAL));
             }
         } else {
-            self.field.set("/");
+            self.field.set(&signed(""));
             self.focus = true;
         }
         self.list();
@@ -899,6 +934,10 @@ impl Panel for Launcher {
     }
     fn size(&self) -> (f32, f32) {
         (prefs::num(S::LauncherWidth), HEIGHT)
+    }
+
+    fn hangs(&self) -> bool {
+        prefs::pick(S::LauncherAt) == 0
     }
 
     fn draw(&mut self, u: &mut Ui, b: R, pics: &mut dyn Pictures) {
@@ -960,7 +999,7 @@ impl Panel for Launcher {
                     self.to_kind((at + if m.shift { n - 1 } else { 1 }) % n, now);
                 } else {
                     let tabs = self.tabs();
-                    let at = if self.field.text.starts_with('/') { tabs.len() } else { tabs.iter().position(|t| *t == self.tab).unwrap_or(0) };
+                    let at = if self.field.text.starts_with(sign()) { tabs.len() } else { tabs.iter().position(|t| *t == self.tab).unwrap_or(0) };
                     self.to_tab((at + if m.shift { tabs.len() } else { 1 }) % (tabs.len() + 1), now);
                 }
                 self.focus = true;

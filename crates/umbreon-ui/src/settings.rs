@@ -152,6 +152,27 @@ fn matters(s: S) -> bool {
         Scheme => prefs::pick(Source) == 1,
         Community => prefs::pick(Source) == 2,
         Speed => prefs::on(Animate),
+        PanelInk | PanelLine => prefs::on(PanelBorders),
+        NoteInk | NoteEdge => prefs::on(NoteBorder),
+        OsdInk | OsdEdge => prefs::on(OsdBorder),
+        OsdTall => prefs::pick(OsdWay) == 1,
+        BarWait => prefs::pick(BarHide) == 1,
+        BarSwitch => prefs::pick(BarHide) != 0,
+        BarRoom => prefs::pick(BarHide) == 0,
+        BarFar => prefs::pick(BarHide) == 0 && prefs::on(BarRoom),
+        BarEdgeInk => prefs::num(BarEdge) > 0.0,
+        CapTall | CapRound | CapPad | CapFill | CapAlpha | CapInk | CapEdge => prefs::on(Capsules),
+        CapLine => prefs::on(Capsules) && prefs::pick(CapEdge) != 0,
+        TuneFirst => !prefs::on(TuneWho),
+        ShotHint => prefs::on(ShotAsk) || prefs::on(ShotAgain),
+        ShotFormat | ShotKind | ShotForget => prefs::on(ShotSave),
+        ShotFine => prefs::on(ShotSave) && prefs::pick(ShotFormat) == 1,
+        ShowPlace | WeatherEvery => prefs::on(WeatherOn),
+        Sunrise | Sunset => prefs::on(DayOwn),
+        LightDay | LightNight => prefs::on(LightPlan),
+        RoundSize => prefs::on(Rounds),
+        VolMute => prefs::on(VolLabel),
+        ShadowWay => prefs::num(ShadowAlpha) > 0.0,
         RotateEvery | RotateOrder | RotateDeep | RotatePause => prefs::on(Rotate),
         SortByUsage => prefs::on(TrackUsage),
         SessionColumns => prefs::on(SessionGrid),
@@ -169,6 +190,7 @@ fn said(s: S) -> String {
         (Kind::Schemes, Value::Text(t)) => crate::theme::SCHEMES.iter().find(|x| x.0 == t.as_str()).map_or(t.clone(), |x| x.1.into()),
         (Kind::Slider(_, _, step, ..), Value::Num(v)) => number(*v, step),
         (Kind::Stepper(_, _, step, _, unit), Value::Num(v)) => format!("{}{unit}", number(*v, step)),
+        (Kind::Boxes(o), Value::List(l)) => format!("{} of {}", o.len() - l.len(), o.len()),
         (_, Value::Text(t)) => t.clone(),
         _ => String::new(),
     }
@@ -238,7 +260,7 @@ impl Settings {
         match s.entry().kind {
             Kind::Toggle(_) => 40.0,
             Kind::Side(o, _) => o.iter().map(|o| text(o.1, BODY) + 2.0 * MD).sum::<f32>() + (o.len() - 1) as f32,
-            Kind::Drop(..) | Kind::Palettes | Kind::Schemes | Kind::Shared => 190.0,
+            Kind::Drop(..) | Kind::Boxes(_) | Kind::Palettes | Kind::Schemes | Kind::Shared => 190.0,
             Kind::Slider(.., unit) => 236.0 + if unit.is_empty() { 0.0 } else { 44.0 },
             Kind::Stepper(..) => 2.0 * CONTROL + (text(&said(s), BODY) + 33.0).max(63.0),
             Kind::Text(_) => 280.0,
@@ -287,7 +309,7 @@ impl Settings {
                             taken += self.marks(u) + ROW;
                         }
                         let room = wide - 2.0 * PADDING - taken - SM;
-                        let about = u.f.wrap(Face::Regular, s.entry().about, CAPTION * u.k, room.max(120.0) * u.k, 9);
+                        let about = u.f.wrap(Face::Regular, s.entry().about, crate::style::text(CAPTION) * u.k, room.max(120.0) * u.k, 9);
                         let high = 49.0 + match about.len() {
                             0 | 1 => 0.0,
                             n => 16.0 + 18.0 * (n - 2) as f32,
@@ -569,7 +591,7 @@ impl Settings {
                 u.toggle(b.x, b.cy(), i, t, true);
             }
             Kind::Side(o, _) => self.sides(u, &line, s, o),
-            Kind::Drop(..) => {
+            Kind::Drop(..) | Kind::Boxes(_) => {
                 self.places.push((id(DROP, s), line));
                 u.drop(line, id(DROP, s), &said(s), BODY, MD, self.drop.as_ref().is_some_and(|d| d.0 == s));
             }
@@ -681,7 +703,11 @@ impl Settings {
 
     /// The list that is open.
     fn lines(&mut self, u: &mut Ui, b: &R, s: S, roll: &mut Roll) {
-        let (Kind::Drop(o, _), Some(at)) = (s.entry().kind, self.place(id(DROP, s))) else { return };
+        let (Kind::Drop(o, _) | Kind::Boxes(o), Some(at)) = (s.entry().kind, self.place(id(DROP, s))) else { return };
+        let ticked = |n: usize| match s.entry().kind {
+            Kind::Boxes(_) => !prefs::list(s).iter().any(|x| x == o[n].0),
+            _ => n == prefs::pick(s),
+        };
         u.hits.clear();
         u.hit(*b, Id(AWAY, 0));
         let k = BODY / CAPTION;
@@ -707,7 +733,7 @@ impl Settings {
                 ink = u.p.on_hover;
             }
             let x = q.x + pad + SM * k * u.k;
-            if n == prefs::pick(s) {
+            if ticked(n) {
                 u.icon(icons::CHECK, (CAPTION - 1.0) * k, x + 6.0 * k * u.k, line.cy(), ink, 1.0);
             }
             u.label(Face::Regular, BODY, t, x + (CAPTION - 1.0 + XS) * k * u.k, line.cy(), line.w, ink, 1.0);
@@ -1161,8 +1187,15 @@ impl Panel for Settings {
             }
             TOGGLE => return self.set(of(n), Value::On(!prefs::on(of(n))), true),
             PART => return self.set(of(n >> 8), Value::Pick((n & 0xFF) as usize), true),
-            DROP if !matches!(of(n).entry().kind, Kind::Drop(..)) => return Go::Settings(Ask::Palettes(of(n))),
+            DROP if !matches!(of(n).entry().kind, Kind::Drop(..) | Kind::Boxes(_)) => return Go::Settings(Ask::Palettes(of(n))),
             DROP => self.drop = Some((of(n), Roll::default())),
+            // Several may be wanted: the list stays open.
+            LINE if let Some((s, Kind::Boxes(o))) = self.drop.as_ref().map(|d| (d.0, d.0.entry().kind)) => {
+                let mut l = prefs::list(s).to_vec();
+                let name = o[n as usize].0;
+                if l.iter().any(|x| x == name) { l.retain(|x| x != name) } else { l.push(name.into()) }
+                return self.set(s, Value::List(l), true);
+            }
             LINE => {
                 let Some((s, _)) = self.drop.take() else { return Go::Stay };
                 return self.set(s, Value::Pick(n as usize), true);
@@ -1232,7 +1265,7 @@ mod tests {
         s.go("nowhere");
         assert_eq!(s.section, 6);
         s.field.set("borders card");
-        assert_eq!((s.groups(0), s.groups(6)), (["Borders"].to_vec(), Vec::new()));
+        assert_eq!((s.groups(0), s.groups(6)), (["Borders"].to_vec(), Vec::<&str>::new()));
         // A page is only filled in for the first time once.
         s.go("bar");
         s.open.clear();

@@ -9,6 +9,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::mem::{size_of, zeroed};
 use core::ptr::{null, null_mut};
+use umbreon_ui::bar::low;
 use umbreon_ui::canvas::*;
 use umbreon_ui::clip::{Ask, Clip};
 use umbreon_ui::control::{Control, Play};
@@ -37,6 +38,21 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
 const CLASS: *const u16 = w!("UmbreonPanel");
+/// Which side of the screen a panel is on, as `osd::side`.
+fn spot(which: Which) -> (i32, i32) {
+    let s = match which {
+        Which::Launcher => S::LauncherSpot,
+        Which::Clip => S::ClipSpot,
+        Which::Control => S::ControlSpot,
+        Which::Wall => S::WallSpot,
+        Which::Session => S::SessionSpot,
+    };
+    match prefs::name(s) {
+        "auto" => (0, if low() { 1 } else { -1 }),
+        name => osd::side(name),
+    }
+}
+
 /// Room around a panel for its shadow.
 const AROUND: f32 = 20.0;
 /// Another window may have taken the keyboard.
@@ -90,6 +106,21 @@ impl Sheet {
 
     pub fn all(&mut self) -> &mut [u32] {
         unsafe { core::slice::from_raw_parts_mut(self.px, (self.w * self.h) as usize) }
+    }
+
+    /// The pointer, if it is there: Windows leaves it out of `grab`.
+    pub fn pointer(&mut self, at: &Rect) {
+        unsafe {
+            let mut c = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..zeroed() };
+            let mut i: ICONINFO = zeroed();
+            if GetCursorInfo(&mut c) == 0 || c.flags & CURSOR_SHOWING == 0 || GetIconInfo(c.hCursor, &mut i) == 0 {
+                return;
+            }
+            DeleteObject(i.hbmMask);
+            DeleteObject(i.hbmColor);
+            DrawIconEx(self.dc, c.ptScreenPos.x - i.xHotspot as i32 - at.l, c.ptScreenPos.y - i.yHotspot as i32 - at.t, c.hCursor, 0, 0, 0, null_mut(), DI_NORMAL);
+            GdiFlush();
+        }
     }
 
     /// What the screen shows there.
@@ -158,15 +189,21 @@ impl Sheet {
         self.put(h, at, 0, alpha);
     }
 
-    /// Without the first `cut` rows.
-    pub fn part(&self, h: HWND, at: &Rect, cut: i32) {
-        self.put(h, at, cut.min(self.h - 1), 255);
+    /// Without the first `cut` rows, on its way out of the top of `at`. `low`: without the last ones, out of its bottom.
+    pub fn part(&self, h: HWND, at: &Rect, cut: i32, low: bool) {
+        let cut = cut.clamp(0, self.h - 1);
+        if low { self.rows(h, &Rect::at(at.l, at.t + cut, at.w(), at.h() - cut), 0, self.h - cut, 255) } else { self.put(h, at, cut, 255) }
     }
 
     fn put(&self, h: HWND, at: &Rect, cut: i32, alpha: u8) {
+        self.rows(h, at, cut, self.h - cut, alpha);
+    }
+
+    /// `n` rows from this one.
+    fn rows(&self, h: HWND, at: &Rect, first: i32, n: i32, alpha: u8) {
         unsafe {
             GdiFlush();
-            let (at, size, from) = (POINT { x: at.l, y: at.t }, SIZE { cx: self.w, cy: self.h - cut }, POINT { x: 0, y: cut });
+            let (at, size, from) = (POINT { x: at.l, y: at.t }, SIZE { cx: self.w, cy: n }, POINT { x: 0, y: first });
             let b = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: AC_SRC_ALPHA as u8 };
             UpdateLayeredWindow(h, null_mut(), &at, &size, self.dc, &from, 0, &b, ULW_ALPHA);
         }
@@ -376,6 +413,12 @@ pub fn dress(p: &Palette) {
     if s.fade.as_ref().map_or(&s.look, |f| &f.1) != p {
         s.fade = Some((s.look, *p, micros()));
     }
+}
+
+/// The colours everything has, or is about to have.
+pub fn colours() -> Palette {
+    let s = shell();
+    s.fade.as_ref().map_or(s.look, |f| f.1)
 }
 
 /// Now, as the panel counts it.
@@ -677,12 +720,30 @@ impl Shell {
         let px = |v: f32| (v * k + 0.5) as i32;
         let (mon, edge) = (m.rect[i], px(AROUND));
         let hangs = self.all.get(which).hangs();
-        let bar = taskbar::thickness(m.dpi[i] as f64 / 96.0);
+        let real = m.dpi[i] as f64 / 96.0;
+        let bar = taskbar::off(real) + taskbar::thickness(real);
         let (w, h) = (px(w).min(mon.w() - 2 * edge), px(h).min(mon.h() - 2 * edge - if hangs { bar } else { 0 }));
+        let (x, y) = spot(which);
+        let gap = (prefs::num(S::FloatGap) as f64 * real + 0.5) as i32;
+        // From the ends of the bar, its corners left out.
+        let side = if hangs { ((umbreon_ui::bar::ends() + 2.0 * prefs::num(S::BarRadius)) as f64 * real) as i32 + gap } else { gap };
+        let middle = mon.l + (mon.w() - w) / 2;
+        let left = match x {
+            -1 => (mon.l + side).min(middle),
+            1 => (mon.r - side - w).max(middle),
+            _ => middle,
+        };
         let r = if hangs {
-            Rect::at(mon.l + (mon.w() - w) / 2 - edge, mon.t + bar - 1, w + 2 * edge, h + edge)
+            let top = if low() { mon.b - bar + 1 - h - edge } else { mon.t + bar - 1 };
+            Rect::at(left - edge, top, w + 2 * edge, h + edge)
         } else {
-            Rect::at(mon.l + (mon.w() - w) / 2 - edge, mon.t + (mon.h() - h) / 2 - edge, w + 2 * edge, h + 2 * edge)
+            let free = taskbar::room(&mon, real);
+            let top = match y {
+                -1 => free.t + gap,
+                1 => free.b - gap - h,
+                _ => mon.t + (mon.h() - h) / 2,
+            };
+            Rect::at(left - edge, top - edge, w + 2 * edge, h + 2 * edge)
         };
         let Some(sheet) = Sheet::new(r.w(), r.h()) else { return };
         let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
@@ -782,8 +843,10 @@ impl Shell {
         let (w, h) = (o.sheet.w, o.sheet.h);
         let turn = way(now - o.turned, FAST);
         let mut u = Ui { c: Canvas::new(px, w, h), f: &mut self.fonts, p: &self.look, k: o.k, hot: o.hot, was: o.was, turn, held: o.held, hits: &mut o.hits, now, busy: turn < 1.0, inside };
-        let top = if o.hangs { 0.0 } else { edge };
-        let b = r(edge, top, w as f32 - 2.0 * edge, h as f32 - top - edge);
+        // Nothing around it where it leaves the bar.
+        let top = if o.hangs && !low() { 0.0 } else { edge };
+        let end = if o.hangs && low() { 0.0 } else { edge };
+        let b = r(edge, top, w as f32 - 2.0 * edge, h as f32 - top - end);
         if o.which == Which::Clip {
             clip::tick(&mut self.all.clip);
         }
@@ -891,7 +954,7 @@ impl Shell {
         };
         let edge = (AROUND * o.k + 0.5) as i32;
         o.travel = ((o.r.h() - edge) as f32 * (1.0 - o.shown) + 0.5) as i32;
-        o.sheet.part(o.h, &o.r, o.travel);
+        o.sheet.part(o.h, &o.r, o.travel, low());
         if t >= 1.0 {
             if o.run == Run::Closing {
                 return self.gone();
@@ -944,6 +1007,14 @@ impl Shell {
             }
             // Only the settings window says that.
             Go::Settings(_) | Go::Files(_) => {}
+            Go::Do(What::Copy(s)) => {
+                let how = if clip::copy(&s) { prefs::pick(S::LaunchPaste) } else { 0 };
+                self.close(true);
+                if how != 0 {
+                    self.gone();
+                    clip::hand_over(how);
+                }
+            }
             Go::Do(w) => {
                 self.close(!matches!(w, What::Window(_)));
                 run(w);

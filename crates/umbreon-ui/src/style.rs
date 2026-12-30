@@ -30,7 +30,32 @@ pub const SLOW: f32 = 400.0;
 
 /// The shadow under bar, panels and toasts: how far it spreads, how far it falls.
 pub const SHADOW: f32 = 12.0;
-pub const SHADOW_DOWN: f32 = 2.0;
+const FALL: f32 = 2.0;
+
+/// How far it falls to the right and down, as chosen.
+pub fn fall() -> (f32, f32) {
+    match prefs::name(S::ShadowWay) {
+        "center" => (0.0, 0.0),
+        "up" => (0.0, -FALL),
+        "left" => (-FALL, 0.0),
+        "right" => (FALL, 0.0),
+        "down_left" => (-FALL, FALL),
+        "down_right" => (FALL, FALL),
+        "up_left" => (-FALL, -FALL),
+        "up_right" => (FALL, -FALL),
+        _ => (0.0, FALL),
+    }
+}
+
+/// A size of text, larger or smaller as chosen.
+pub fn text(size: f32) -> f32 {
+    size * prefs::num(S::TypeScale)
+}
+
+/// How much a floating panel hides of what is behind it, and a card of its panel.
+pub fn glass() -> (f32, f32) {
+    [(1.0, 1.0), (0.80, 0.88), (0.55, 0.65)][prefs::pick(S::Glass)]
+}
 
 /// How dark it is, as chosen.
 pub fn shade() -> f32 {
@@ -83,6 +108,52 @@ pub fn blend(a: u32, b: u32, t: f32) -> u32 {
 }
 
 impl Palette {
+    /// The colour of the role chosen in this setting. None: things keep their own.
+    pub fn chosen(&self, s: S) -> Option<u32> {
+        let p = self;
+        Some(match prefs::name(s) {
+            "primary" => p.primary,
+            "on_primary" => p.on_primary,
+            "primary_container" => p.primary_container,
+            "on_primary_container" => p.on_primary_container,
+            "secondary" => p.secondary,
+            "on_secondary" => p.on_secondary,
+            "secondary_container" => p.secondary_container,
+            "on_secondary_container" => p.on_secondary_container,
+            "tertiary" => p.tertiary,
+            "on_tertiary" => p.on_tertiary,
+            "error" => p.error,
+            "on_error" => p.on_error,
+            "surface" => p.surface,
+            "on_surface" => p.on_surface,
+            "on_surface_variant" => p.on_surface_variant,
+            "surface_container_low" => p.surface_container_low,
+            "surface_container" => p.surface_container,
+            "outline_variant" => p.outline_variant,
+            "hover" => p.hover,
+            "on_hover" => p.on_hover,
+            _ => return None,
+        })
+    }
+
+    /// The colour of an outline.
+    pub fn edge(&self, s: S) -> u32 {
+        self.chosen(s).unwrap_or(self.outline_variant)
+    }
+
+    /// Darks darker, lights lighter, and outlines that are seen well: as Noctalia does.
+    pub fn stark(&self, light: bool) -> Palette {
+        let mut c = self.all();
+        for v in &mut c {
+            let t = tone(*v);
+            *v = toned(*v, if t < 50.0 { (t - 20.0).max(0.0) } else { (t + 20.0).min(100.0) });
+        }
+        let mut p = Palette::from_all(c);
+        let t = tone(self.outline_variant);
+        p.outline_variant = toned(self.outline_variant, if light { t.min(20.0) } else { t.max(80.0) });
+        p
+    }
+
     pub fn all(&self) -> [u32; 20] {
         let p = self;
         [p.primary, p.on_primary, p.primary_container, p.on_primary_container, p.secondary, p.on_secondary, p.secondary_container, p.on_secondary_container, p.tertiary, p.on_tertiary, p.error, p.on_error, p.surface, p.on_surface, p.on_surface_variant, p.surface_container_low, p.surface_container, p.outline_variant, p.hover, p.on_hover]
@@ -199,6 +270,40 @@ fn luminance(c: u32) -> f32 {
     0.2126 * l(16) + 0.7152 * l(8) + 0.0722 * l(0)
 }
 
+/// How light a colour is to the eye, from 0 to 100.
+fn tone(c: u32) -> f32 {
+    let y = luminance(c);
+    if y > 0.008_856 { 116.0 * cbrt(y) - 16.0 } else { y * 903.3 }
+}
+
+/// The same hue, this light.
+fn toned(c: u32, to: f32) -> u32 {
+    if to <= 0.0 {
+        return 0;
+    }
+    if to >= 100.0 {
+        return 0xFF_FFFF;
+    }
+    let (_, a, b) = oklab(c);
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..16 {
+        let mid = (lo + hi) / 2.0;
+        if tone(shown(mid, a, b)) < to { lo = mid } else { hi = mid }
+    }
+    shown(hi, a, b)
+}
+
+/// Oklab: how light, then two axes of colour.
+fn oklab(c: u32) -> (f32, f32, f32) {
+    let v = |s: u32| linear((c >> s & 0xFF) as f32 / 255.0);
+    let (r, g, b) = (v(16), v(8), v(0));
+    let l = cbrt(0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_995 * b);
+    let m = cbrt(0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b);
+    let s = cbrt(0.088_302_46 * r + 0.281_718_84 * g + 0.629_978_7 * b);
+    let light = 0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s;
+    (light, 1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s, 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s)
+}
+
 fn contrast(a: u32, b: u32) -> f32 {
     let (x, y) = (luminance(a), luminance(b));
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
@@ -209,13 +314,7 @@ pub fn readable(c: u32, under: u32) -> u32 {
     if contrast(c, under) >= 4.5 {
         return c;
     }
-    let v = |s: u32| linear((c >> s & 0xFF) as f32 / 255.0);
-    let (r, g, b) = (v(16), v(8), v(0));
-    let l = cbrt(0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_995 * b);
-    let m = cbrt(0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b);
-    let s = cbrt(0.088_302_46 * r + 0.281_718_84 * g + 0.629_978_7 * b);
-    let light = 0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s;
-    let (a, b) = (1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s, 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s);
+    let (light, a, b) = oklab(c);
     let up = luminance(under) < 0.179;
     let (mut lo, mut hi) = if up { (light, 1.0) } else { (0.0, light) };
     let mut best = if up { 0xFF_FFFF } else { 0 };
@@ -260,6 +359,16 @@ fn shown(light: f32, a: f32, b: f32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stark_colours() {
+        let (p, s) = (TOKYO_NIGHT_MOON.derive(), TOKYO_NIGHT_MOON.derive().stark(false));
+        assert!(contrast(s.on_surface, s.surface) > contrast(p.on_surface, p.surface));
+        assert!((tone(s.outline_variant) - 80.0).abs() < 1.5 && tone(s.surface) < 1.0, "{:06x} {:06x}", s.outline_variant, s.surface);
+        assert!((tone(0x77_7777) - 50.0).abs() < 1.0 && toned(0x123456, 0.0) == 0);
+        assert_eq!(p.chosen(S::NoteInk), Some(p.outline_variant));
+        assert_eq!((p.chosen(S::CapFill), p.chosen(S::PillOn), p.chosen(S::PillUsed), p.chosen(S::BarInk)), (Some(p.surface_container), Some(p.primary), Some(p.secondary), None));
+    }
 
     #[test]
     fn colours_that_follow() {

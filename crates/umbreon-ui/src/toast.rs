@@ -10,10 +10,18 @@ use crate::ui::*;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-pub const WIDTH: f32 = 360.0;
+pub fn width() -> f32 {
+    prefs::num(S::NoteWide)
+}
+
+/// What the text of a card has of that.
+pub fn room() -> f32 {
+    width() - LEFT - MD
+}
+
 /// Which side of the screen the pile is on, as `osd::side`.
 pub fn corner() -> (i32, i32) {
-    if let prefs::Kind::Drop(o, _) = S::NotePlace.entry().kind { crate::osd::side(o[prefs::pick(S::NotePlace)].0) } else { (1, -1) }
+    crate::osd::side(prefs::name(S::NotePlace))
 }
 
 const GAP: f32 = 8.0;
@@ -22,9 +30,8 @@ pub const STAY: f32 = 6000.0;
 const HIGHEST: f32 = 320.0;
 const LINE: f32 = 3.0;
 const ICON: f32 = 45.0;
-/// Where the text begins, and its room.
+/// Where the text begins.
 const LEFT: f32 = MD + ICON + SM;
-const ROOM: f32 = WIDTH - LEFT - MD;
 const CLOSE: f32 = 20.0;
 /// The largest height of a picture below the text.
 const ART: f32 = 140.0;
@@ -135,10 +142,10 @@ impl Card {
     fn measure(&mut self, f: &Fonts, k: f32) {
         let t = &self.t;
         let size = |v: f32| v * k;
-        self.title = f.wrap(Face::Bold, &t.title, size(TITLE), size(ROOM - CLOSE - SM), 2);
-        self.body = f.wrap(Face::Regular, &t.body, size(BODY), size(ROOM - 1.0), 3);
+        self.title = f.wrap(Face::Bold, &t.title, size(text(TITLE)), size(room() - CLOSE - SM), 2);
+        self.body = f.wrap(Face::Regular, &t.body, size(text(BODY)), size(room() - 1.0), 3);
         // Icons are small: four of them hold.
-        self.rows = if !prefs::on(S::NoteButtons) { Vec::new() } else if t.icons.is_empty() { rows(f, k, t.answers.iter().map(|a| a.as_str()), ROOM) } else { Vec::from([(0..t.icons.len()).collect()]) };
+        self.rows = if !prefs::on(S::NoteButtons) { Vec::new() } else if t.icons.is_empty() { rows(f, k, t.answers.iter().map(|a| a.as_str()), room()) } else { Vec::from([(0..t.icons.len()).collect()]) };
         let mut h = LINE + 2.0 * MD + lines(self.title.len(), 24.0, 22.0) + lines(self.body.len(), 21.0, 19.5);
         h += art(t).map_or(0.0, |a| a.1 + 2.0 * XS);
         h += self.answers();
@@ -158,7 +165,7 @@ impl Card {
 pub fn rows<'a>(f: &Fonts, k: f32, texts: impl Iterator<Item = &'a str>, room: f32) -> Vec<Vec<usize>> {
     let (mut all, mut x): (Vec<Vec<usize>>, f32) = (Vec::new(), 0.0);
     for (i, t) in texts.enumerate() {
-        let w = f.width(Face::Regular, t, CAPTION * k) / k + 2.0 * MD;
+        let w = f.width(Face::Regular, t, text(CAPTION) * k) / k + 2.0 * MD;
         x += XS + w;
         if all.is_empty() || x > room {
             all.push(Vec::new());
@@ -178,7 +185,12 @@ pub fn place(u: &Ui, room: R, n: usize, i: usize) -> R {
 }
 
 fn lines(n: usize, first: f32, next: f32) -> f32 {
-    if n == 0 { 0.0 } else { first + next * (n - 1) as f32 }
+    if n == 0 { 0.0 } else { (first + next * (n - 1) as f32) * lead() }
+}
+
+/// How much further apart lines are when texts are larger.
+fn lead() -> f32 {
+    text(1.0).max(1.0)
 }
 
 /// The size on screen of the picture below the text.
@@ -191,8 +203,8 @@ pub fn art_size((w, h): (f32, f32)) -> Option<(f32, f32)> {
     if w <= 0.0 || h <= 0.0 {
         return None;
     }
-    let high = ROOM * h / w;
-    Some(if high > ART { (round(ART * w / h), ART) } else { (ROOM, round(high)) })
+    let high = room() * h / w;
+    Some(if high > ART { (round(ART * w / h), ART) } else { (room(), round(high)) })
 }
 
 #[derive(Default)]
@@ -244,7 +256,9 @@ impl Toasts {
         if let Some(c) = self.cards.iter_mut().find(|c| (Some(c.t.id) == old || c.t.id == t.id) && c.leave.is_none()) {
             (c.t, c.left, c.since, c.typed) = (t, 1.0, now, None);
             c.measure(f, self.k);
-            return self.pack(now);
+            // Its size changed, whatever becomes of holes.
+            self.tighten(now);
+            return self.seat(now);
         }
         let mut c = Card {
             t,
@@ -267,11 +281,26 @@ impl Toasts {
 
     /// Gives a place to those that have none, if there is room.
     fn seat(&mut self, now: f32) {
+        let most = prefs::num(S::NoteMost) as usize;
+        // Against the edge the others make room, unless one of them is held where it is.
+        let pushes = prefs::on(S::NoteNewest) && self.over.is_none() && !self.typing();
+        let mut pushed = false;
         for i in 0..self.cards.len() {
             if self.cards[i].y.is_some() {
                 continue;
             }
             let high = self.cards[i].high;
+            if pushes {
+                let seated = self.cards.iter().filter(|c| c.y.is_some() && c.leave.is_none());
+                let (n, all) = seated.fold((0, 0.0), |(n, all), c| (n + 1, all + c.high + GAP));
+                if (all + high <= self.room + 0.5 || n == 0) && (most == 0 || n < most) {
+                    let c = &mut self.cards[i];
+                    // Before all others, and before those that came just now.
+                    (c.y, c.slide, c.enter, c.since) = (Some(-1.0 - i as f32), Slide::default(), Move::new(now, NORMAL), now);
+                    pushed = true;
+                }
+                continue;
+            }
             let mut taken: Vec<(f32, f32)> = self.cards.iter().filter(|c| c.leave.is_none()).filter_map(|c| c.y.map(|y| (y, y + c.high))).collect();
             taken.sort_by(|a, b| a.0.total_cmp(&b.0));
             let mut y = 0.0f32;
@@ -281,17 +310,27 @@ impl Toasts {
                 }
                 y = y.max(end + GAP);
             }
-            let most = prefs::num(S::NoteMost) as usize;
             let seated = self.cards.iter().filter(|c| c.y.is_some() && c.leave.is_none()).count();
             if (y + high <= self.room + 0.5 || y == 0.0) && (most == 0 || seated < most) {
                 let c = &mut self.cards[i];
                 (c.y, c.slide, c.enter, c.since) = (Some(y), Slide { from: y, to: y, run: Move::default() }, Move::new(now, NORMAL), now);
             }
         }
+        if pushed {
+            self.tighten(now);
+        }
     }
 
-    /// Closes the gaps. The one under the pointer does not move.
+    /// Closes the gaps, then seats those that wait.
     fn pack(&mut self, now: f32) {
+        if prefs::on(S::NoteClose) {
+            self.tighten(now);
+        }
+        self.seat(now);
+    }
+
+    /// The one under the pointer does not move.
+    fn tighten(&mut self, now: f32) {
         let mut order: Vec<usize> = (0..self.cards.len()).filter(|i| self.cards[*i].y.is_some() && self.cards[*i].leave.is_none()).collect();
         order.sort_by(|a, b| self.cards[*a].y.partial_cmp(&self.cards[*b].y).unwrap());
         let mut y = 0.0f32;
@@ -308,7 +347,6 @@ impl Toasts {
             }
             y += c.high + GAP;
         }
-        self.seat(now);
     }
 
     /// Texts are measured again: another scale, other fonts.
@@ -316,7 +354,8 @@ impl Toasts {
         for c in &mut self.cards {
             c.measure(f, self.k);
         }
-        self.pack(now);
+        self.tighten(now);
+        self.seat(now);
     }
 
     /// Sends one away.
@@ -346,7 +385,7 @@ impl Toasts {
             p.moves |= c.shown(now).1 || c.slide.at(now).1;
             if !c.still(self.over) {
                 // A pixel less at each end.
-                let step = c.t.lasts.unwrap_or(STAY) * 2.0 / ((WIDTH - 2.0 * MD) * k);
+                let step = c.t.lasts.unwrap_or(STAY) * 2.0 / ((width() - 2.0 * MD) * k);
                 p.next = Some(p.next.map_or(step, |n: f32| n.min(step)));
             }
         }
@@ -488,9 +527,9 @@ fn card(c: &Card, u: &mut Ui, q: R, pics: &mut dyn Pictures, left: f32, only: bo
     }
     u.c.clip = clip.both(&part);
     let rad = u.rad(RADIUS_XL);
-    let (edge, ink) = if t.urgent { (u.s(3.0), u.p.error) } else { (u.s(BORDER).max(1.0), u.p.outline_variant) };
+    let (edge, ink) = if t.urgent { (u.s(3.0), u.p.error) } else { (u.outline(S::NoteEdge), u.p.edge(S::NoteInk)) };
     u.c.fill(q, rad, u.p.surface, prefs::num(S::NoteAlpha));
-    if prefs::on(S::NoteBorder) {
+    if prefs::on(S::NoteBorder) && edge > 0.0 {
         u.c.border(q, rad, edge, ink, 1.0);
     }
 
@@ -500,7 +539,7 @@ fn card(c: &Card, u: &mut Ui, q: R, pics: &mut dyn Pictures, left: f32, only: bo
     let at = |x: f32, y: f32| (q.x + slid + round(x * k), q.y + down + round(y * k));
     u.c.alpha = alpha * ((shown - 0.15) / 0.85).clamp(0.0, 1.0);
     if (t.lasts.is_some() || t.urgent) && prefs::on(S::NoteLine) {
-        let (all, h) = (u.s(WIDTH - 2.0 * MD), u.s(LINE));
+        let (all, h) = (u.s(width() - 2.0 * MD), u.s(LINE));
         let w = if t.lasts.is_some() { round(all * left / 2.0) * 2.0 } else { all };
         u.c.fill(r(q.x + slid + u.s(MD) + round((all - w) / 2.0), q.y, w, h), h / 2.0, if t.urgent { u.p.error } else { u.p.primary }, 1.0);
     }
@@ -520,14 +559,14 @@ fn card(c: &Card, u: &mut Ui, q: R, pics: &mut dyn Pictures, left: f32, only: bo
 
     let mut top = LINE + MD;
     for (i, l) in c.title.iter().enumerate() {
-        let (x, y) = at(LEFT, top + 12.0 + 23.0 * i as f32);
-        u.label(Face::Bold, TITLE, l, x, y, u.s(ROOM + SM), u.p.on_surface, 1.0);
+        let (x, y) = at(LEFT, top + (12.0 + 23.0 * i as f32) * lead());
+        u.label(Face::Bold, TITLE, l, x, y, u.s(room() + SM), u.p.on_surface, 1.0);
     }
     top += lines(c.title.len(), 24.0, 22.0);
     for (i, l) in c.body.iter().enumerate() {
-        let (x, y) = at(LEFT, top + 10.5 + 20.0 * i as f32);
+        let (x, y) = at(LEFT, top + (10.5 + 20.0 * i as f32) * lead());
         // Already cut into lines, which may be longer by a space: not to be cut again.
-        u.label(Face::Regular, BODY, l, x, y, u.s(ROOM + SM), u.p.on_surface_variant, 1.0);
+        u.label(Face::Regular, BODY, l, x, y, u.s(room() + SM), u.p.on_surface_variant, 1.0);
     }
     top += lines(c.body.len(), 21.0, 19.5);
     if let Some((w, h)) = art(t) {
@@ -539,7 +578,7 @@ fn card(c: &Card, u: &mut Ui, q: R, pics: &mut dyn Pictures, left: f32, only: bo
     }
     if let Some(f) = &c.typed {
         let (x, y) = at(LEFT + XS, top + XS);
-        let room = u.s(ROOM - 2.0 * XS);
+        let room = u.s(room() - 2.0 * XS);
         let send = u.s(CONTROL_SM);
         let hint = t.reply.as_ref().map_or("", |r| r.1.as_str());
         u.typed(r(x, y, room - send - u.s(SM), send), Id(WORDS, t.id), f, lit, hint, CAPTION, SM + 3.0);
@@ -547,7 +586,7 @@ fn card(c: &Card, u: &mut Ui, q: R, pics: &mut dyn Pictures, left: f32, only: bo
     } else {
         for (n, row) in c.rows.iter().enumerate() {
             let (x, y) = at(LEFT + XS, top + XS + (CONTROL + XS) * n as f32);
-            let room = r(x, y, u.s(ROOM - 2.0 * XS), u.s(CONTROL));
+            let room = r(x, y, u.s(room() - 2.0 * XS), u.s(CONTROL));
             for (i, a) in row.iter().enumerate() {
                 let b = place(u, room, row.len(), i);
                 let id = Id(ANSWER + *a as u16, t.id);
@@ -563,8 +602,8 @@ fn card(c: &Card, u: &mut Ui, q: R, pics: &mut dyn Pictures, left: f32, only: bo
     }
     top += if c.typed.is_some() { CONTROL_SM + 2.0 * XS } else { c.answers() };
     if !t.app.is_empty() && prefs::on(S::NoteApp) {
-        let (x, y) = at(LEFT + ROOM - XS, top + 12.5);
-        let w = u.wide(Face::Regular, MINI, &t.app).min(u.s(ROOM - 2.0 * XS));
+        let (x, y) = at(LEFT + room() - XS, top + 12.5);
+        let w = u.wide(Face::Regular, MINI, &t.app).min(u.s(room() - 2.0 * XS));
         u.label(Face::Regular, MINI, &t.app, x - w, y, w + 1.0, u.p.on_surface_variant, 1.0);
     }
     u.c.alpha = alpha;
@@ -601,6 +640,19 @@ mod tests {
         // The same notification changes: it stays where it is.
         t.add(Toast { id: 9, title: "Autre".into(), body: "Texte".into(), ..Toast::default() }, Some(1), &f, 600.0);
         assert_eq!(ys(&t), [(9, 0), (3, 80)]);
+    }
+
+    #[test]
+    fn pushes_and_leaves_holes() {
+        let (mut t, f) = pile(2);
+        prefs::with(&[(S::NoteNewest, prefs::Value::On(true)), (S::NoteClose, prefs::Value::On(false))], || {
+            t.add(Toast { id: 3, app: "a".into(), title: "Titre".into(), body: "Texte".into(), ..Toast::default() }, None, &f, 0.0);
+            let ys = |t: &Toasts| t.cards.iter().map(|c| (c.t.id, c.y.unwrap() as i32)).collect::<Vec<_>>();
+            assert_eq!(ys(&t), [(1, 105), (2, 210), (3, 0)]);
+            t.close(1, 300.0);
+            t.step(501.0, 1.0);
+            assert_eq!(ys(&t), [(2, 210), (3, 0)]);
+        });
     }
 
     #[test]
