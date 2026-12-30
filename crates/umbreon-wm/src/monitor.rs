@@ -1,6 +1,7 @@
 //! The system monitor on the bar: processor, memory, graphics card and network, and one process the settings name. Measured
 //! once a second, only while the widget is on a bar that shows. No process is opened: one question to the kernel gives them
 //! all, as Task Manager does.
+use crate::card::Cards;
 use crate::sys;
 use alloc::format;
 use alloc::string::String;
@@ -37,6 +38,8 @@ struct State {
     when: i64,
     was: Vec<Was>,
     buf: Vec<u8>,
+    cards: Option<Cards>,
+    /// Only while another program is watched.
     gpu: Option<Gpu>,
     net: (u32, u64, u64, i64),
     top: Vec<Use>,
@@ -46,7 +49,7 @@ static mut STATE: Option<State> = None;
 
 fn state() -> &'static mut State {
     unsafe {
-        (*(&raw mut STATE)).get_or_insert_with(|| State { ticks: (0, 0), when: 0, was: Vec::new(), buf: Vec::new(), gpu: if prefs::on(S::MonGpu) { Gpu::new() } else { None }, net: (0, 0, 0, 0), top: Vec::new() })
+        (*(&raw mut STATE)).get_or_insert_with(|| State { ticks: (0, 0), when: 0, was: Vec::new(), buf: Vec::new(), cards: if prefs::on(S::MonGpu) { Cards::new() } else { None }, gpu: None, net: (0, 0, 0, 0), top: Vec::new() })
     }
 }
 
@@ -103,15 +106,20 @@ pub fn look(link: u32) -> Sysmon {
         }
     }
     let watched = plain(&prefs::text(S::MonProcess));
-    let gpus = s.gpu.as_mut().map(Gpu::look);
-    if let Some((all, _)) = &gpus {
-        m.gpu = Some(*all);
+    // Umbreon itself: only its bar could make the card work, and that is this very process.
+    let mine = watched == "umbreon";
+    let look = s.cards.as_mut().map(|c| c.look(mine));
+    m.gpu = look.as_ref().map(|l| l.used.unwrap_or(0.0));
+    if look.is_none() || mine || watched.is_empty() {
+        s.gpu = None;
+    } else if s.gpu.is_none() {
+        s.gpu = Gpu::new();
     }
     let pids = processes(s, &watched);
     if !watched.is_empty()
         && let Some((cpu, ram, own)) = pids
     {
-        let gpu = gpus.as_ref().map(|(_, per)| per.iter().filter(|(p, _)| own.contains(p)).map(|g| g.1).fold(0.0, f32::max));
+        let gpu = if mine { look.map(|l| l.mine) } else { s.gpu.as_mut().map(|g| g.look(&own)) };
         m.watched = Some((prefs::text(S::MonProcess).trim().trim_end_matches(".exe").into(), cpu, gpu, ram));
     }
     m
@@ -232,7 +240,7 @@ pub fn rows(m: &Sysmon) -> Vec<(String, String)> {
     v
 }
 
-// ---- the graphics card, by Windows' own counters ----
+// ---- what one program asks of the graphics card, by Windows' own counters: the only way that does not open it ----
 
 type Pdh = isize;
 
@@ -274,13 +282,13 @@ impl Gpu {
         Some(Gpu { query, counter, collect, array, close, buf: Vec::new() })
     }
 
-    /// The whole card, and each process: the busiest kind of engine, as Task Manager counts.
-    fn look(&mut self) -> (f32, Vec<(usize, f32)>) {
+    /// These processes' share of the busiest kind of engine, as Task Manager counts.
+    fn look(&mut self, own: &[usize]) -> f32 {
         const DOUBLE: u32 = 0x200;
         const MORE: u32 = 0x8000_07D2;
         unsafe {
             if (self.collect)(self.query) != 0 {
-                return (0.0, Vec::new());
+                return 0.0;
             }
             let (mut size, mut count) = (self.buf.len() as u32, 0u32);
             let mut r = (self.array)(self.counter, DOUBLE, &mut size, &mut count, if self.buf.is_empty() { null_mut() } else { self.buf.as_mut_ptr().cast() });
@@ -290,11 +298,11 @@ impl Gpu {
                 r = (self.array)(self.counter, DOUBLE, &mut size, &mut count, self.buf.as_mut_ptr().cast());
             }
             if r != 0 {
-                return (0.0, Vec::new());
+                return 0.0;
             }
             let items = core::slice::from_raw_parts(self.buf.as_ptr().cast::<Item>(), count as usize);
-            // (process, kind of engine) -> use.
-            let mut sums: Vec<(usize, u64, f32)> = Vec::new();
+            // Kind of engine -> use.
+            let mut kinds: Vec<(u64, f32)> = Vec::new();
             for i in items.iter().filter(|i| i.status == 0 && i.value > 0.0) {
                 let mut n = 0;
                 while *i.name.add(n) != 0 {
@@ -302,26 +310,16 @@ impl Gpu {
                 }
                 let name = String::from_utf16_lossy(core::slice::from_raw_parts(i.name, n));
                 let pid = name.strip_prefix("pid_").and_then(|r| r.split('_').next()).and_then(|p| p.parse::<usize>().ok()).unwrap_or(0);
+                if !own.contains(&pid) {
+                    continue;
+                }
                 let kind = name.rsplit("engtype_").next().unwrap_or("").bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, c| (h ^ c as u64).wrapping_mul(0x100_0000_01B3));
-                match sums.iter_mut().find(|s| s.0 == pid && s.1 == kind) {
-                    Some(s) => s.2 += i.value as f32,
-                    None => sums.push((pid, kind, i.value as f32)),
-                }
-            }
-            let mut kinds: Vec<(u64, f32)> = Vec::new();
-            let mut per: Vec<(usize, f32)> = Vec::new();
-            for (pid, kind, v) in sums {
                 match kinds.iter_mut().find(|k| k.0 == kind) {
-                    Some(k) => k.1 += v,
-                    None => kinds.push((kind, v)),
-                }
-                match per.iter_mut().find(|p| p.0 == pid) {
-                    Some(p) => p.1 = p.1.max(v),
-                    None => per.push((pid, v)),
+                    Some(k) => k.1 += i.value as f32,
+                    None => kinds.push((kind, i.value as f32)),
                 }
             }
-            let all = kinds.iter().map(|k| k.1).fold(0.0, f32::max);
-            ((all / 100.0).min(1.0), per.into_iter().map(|(p, v)| (p, (v / 100.0).min(1.0))).collect())
+            (kinds.iter().map(|k| k.1).fold(0.0, f32::max) / 100.0).min(1.0)
         }
     }
 }

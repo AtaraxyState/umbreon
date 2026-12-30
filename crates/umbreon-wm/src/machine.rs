@@ -1,21 +1,20 @@
 //! How busy the computer is, once a second while the panel is open. What was seen stays for the next time.
+use crate::card::Cards;
 use crate::{net, sys};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::ffi::{c_char, c_void};
-use core::mem::{size_of, transmute, zeroed};
+use core::ffi::c_void;
+use core::mem::{size_of, zeroed};
 use core::ptr::null_mut;
 use umbreon_ui::control::Machine;
 use umbreon_ui::icons;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Storage::FileSystem::*;
-use windows_sys::Win32::System::LibraryLoader::*;
 use windows_sys::Win32::System::ProcessStatus::*;
 use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows_sys::Win32::System::SystemInformation::*;
 use windows_sys::Win32::System::Threading::GetSystemTimes;
-use windows_sys::{s, w};
 
 /// What the graphs show: this many seconds.
 const LONG: usize = 120;
@@ -27,71 +26,12 @@ const HEAT: usize = 5;
 const DOWN: usize = 6;
 const UP: usize = 7;
 
-type Card = *mut c_void;
-
-/// NVIDIA's own library, which comes with the driver. Loaded only while the panel is open: it keeps the card awake.
-struct Nvidia {
-    dll: HMODULE,
-    card: Card,
-    used: unsafe extern "C" fn(Card, *mut [u32; 2]) -> i32,
-    memory: unsafe extern "C" fn(Card, *mut [u64; 3]) -> i32,
-    heat: unsafe extern "C" fn(Card, i32, *mut u32) -> i32,
-    name: String,
-    end: unsafe extern "C" fn() -> i32,
-}
-
-impl Nvidia {
-    fn new() -> Option<Nvidia> {
-        unsafe {
-            let dll = LoadLibraryExW(w!("nvml.dll"), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
-            if dll.is_null() {
-                return None;
-            }
-            let get = |n| GetProcAddress(dll, n);
-            let all = (|| {
-                let start: unsafe extern "C" fn() -> i32 = transmute(get(s!("nvmlInit_v2"))?);
-                let find: unsafe extern "C" fn(u32, *mut Card) -> i32 = transmute(get(s!("nvmlDeviceGetHandleByIndex_v2"))?);
-                let named: unsafe extern "C" fn(Card, *mut c_char, u32) -> i32 = transmute(get(s!("nvmlDeviceGetName"))?);
-                let mut card = null_mut();
-                if start() != 0 || find(0, &mut card) != 0 {
-                    return None;
-                }
-                let mut b = [0u8; 96];
-                named(card, b.as_mut_ptr().cast(), 96);
-                let n = b.iter().position(|c| *c == 0).unwrap_or(0);
-                Some(Nvidia {
-                    dll,
-                    card,
-                    used: transmute(get(s!("nvmlDeviceGetUtilizationRates"))?),
-                    memory: transmute(get(s!("nvmlDeviceGetMemoryInfo"))?),
-                    heat: transmute(get(s!("nvmlDeviceGetTemperature"))?),
-                    name: String::from_utf8_lossy(&b[..n]).into_owned(),
-                    end: transmute(get(s!("nvmlShutdown"))?),
-                })
-            })();
-            if all.is_none() {
-                FreeLibrary(dll);
-            }
-            all
-        }
-    }
-}
-
-impl Drop for Nvidia {
-    fn drop(&mut self) {
-        unsafe {
-            (self.end)();
-            FreeLibrary(self.dll);
-        }
-    }
-}
-
 #[derive(Default)]
 pub struct Watch {
     seen: [Vec<f32>; 8],
     what: Option<[String; 6]>,
     ticks: (u64, u64),
-    card: Option<Nvidia>,
+    cards: Option<Cards>,
     asked: bool,
 }
 
@@ -124,7 +64,7 @@ pub fn windows() -> (String, String) {
 impl Watch {
     /// The panel closed: nothing is asked for any more.
     pub fn rest(&mut self) {
-        (self.card, self.asked, self.ticks) = (None, false, (0, 0));
+        (self.cards, self.asked, self.ticks) = (None, false, (0, 0));
     }
 
     fn cpu(&mut self) -> Option<f32> {
@@ -141,7 +81,7 @@ impl Watch {
     }
 
     fn what(&mut self) -> [String; 6] {
-        let card = self.card.as_ref().map(|c| c.name.clone());
+        let card = self.cards.as_ref().and_then(Cards::name);
         self.what
             .get_or_insert_with(|| {
                 let cpu = sys::registry(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString").unwrap_or_default();
@@ -156,7 +96,7 @@ impl Watch {
     /// Everything the page shows, once more.
     pub fn look(&mut self, l: Option<&net::Link>, m: &mut Machine, now: f32) {
         if !core::mem::replace(&mut self.asked, true) {
-            self.card = Nvidia::new();
+            self.cards = Cards::new();
         }
         let add = |s: &mut Self, n: usize, v: Option<f32>| {
             let l = &mut s.seen[n];
@@ -182,16 +122,16 @@ impl Watch {
             add(self, MEMORY, Some(part));
             v[MEMORY] = format!("{:.1} GiB · {:.0}%", gib(used), part * 100.0);
 
-            if let Some(c) = &self.card {
-                let (mut use_, mut mem, mut heat) = ([0u32; 2], [0u64; 3], 0u32);
-                let ok = ((c.used)(c.card, &mut use_) == 0, (c.memory)(c.card, &mut mem) == 0, (c.heat)(c.card, 0, &mut heat) == 0);
-                add(self, GPU, ok.0.then_some(use_[0] as f32 / 100.0));
-                // Total, free, used.
-                add(self, VIDEO, ok.1.then(|| mem[2] as f32 / mem[0].max(1) as f32));
-                add(self, HEAT, ok.2.then_some(heat as f32));
-                v[GPU] = if ok.0 { format!("{}%", use_[0]) } else { String::new() };
-                v[VIDEO] = if ok.1 { format!("{:.1} GiB", gib(mem[2])) } else { String::new() };
-                v[HEAT] = if ok.2 { format!("{heat}°C") } else { String::new() };
+            if let Some(c) = &mut self.cards {
+                let (used, mem, heat) = (c.look(false).used, c.memory(), c.heat());
+                add(self, GPU, used);
+                add(self, VIDEO, mem.map(|m| m.0 as f32 / m.1 as f32));
+                add(self, HEAT, heat);
+                if let Some(u) = used {
+                    v[GPU] = format!("{:.0}%", u * 100.0);
+                }
+                v[VIDEO] = mem.map_or(String::new(), |m| format!("{:.1} GiB", gib(m.0)));
+                v[HEAT] = heat.map_or(String::new(), |h| format!("{h:.0}°C"));
             }
 
             let speed = l.and_then(net::speed);

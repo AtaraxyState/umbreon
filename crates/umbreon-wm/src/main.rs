@@ -26,6 +26,8 @@ mod bar;
 #[cfg(windows)]
 mod blue;
 #[cfg(windows)]
+mod card;
+#[cfg(windows)]
 mod center;
 #[cfg(windows)]
 mod clip;

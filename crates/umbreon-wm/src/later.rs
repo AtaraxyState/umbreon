@@ -66,6 +66,8 @@ unsafe extern "system" fn thread(_: *mut core::ffi::c_void) -> u32 {
         }
     }
     unsafe { CoUninitialize() };
+    // What the work needed is freed by now, but Windows keeps it at hand.
+    umbreon_win::rt::trim();
     0
 }
 
