@@ -8,6 +8,8 @@ project, not affiliated with either.
 
 The rule behind every choice: fast, and as little CPU and memory as possible. Nothing runs when nothing moves.
 
+![Windows as columns on a strip that scrolls, two of them stacked, the overview, then a second workspace](docs/windows.gif)
+
 ## What it does
 
 - **Windows**: columns on a scrolling strip, workspaces on each monitor, floating windows, overview, full-screen games as columns.
@@ -15,6 +17,14 @@ The rule behind every choice: fast, and as little CPU and memory as possible. No
 - **Panels**: launcher (programs, files, calculator, emoji), control centre, wallpapers and colour palettes, clipboard, session, settings.
 - **Also**: notifications, screenshots with an annotation editor, colour picker, zoom, a small file explorer (`umbreon.exe --explorer`).
 - **Settings**: reads Umbriel's `config.toml`; what is specific to Windows goes in `windows.toml`.
+
+The launcher with its calculator and emoji, the control centre, the weather and the session panel:
+
+![Panels opening from the bar](docs/panels.gif)
+
+Palettes, light mode, and colours taken from the wallpaper:
+
+![The bar, a panel and the file explorer changing colours](docs/colours.gif)
 
 Explorer stays the Windows shell. Umbreon hides its taskbar while it runs and puts everything back when it leaves.
 
@@ -65,6 +75,7 @@ and the keyboard: read their `README.md` first.
 | `crates/umbreon-wm` | the program |
 | `spikes/edge-test` | the first experiment, on the edges between monitors |
 | `tools` | building, packaging, making the fonts and sounds |
+| `docs` | the pictures above, filmed on a clean machine by the "Pictures" workflow |
 
 [DESIGN.md](DESIGN.md) explains how it works and why, [CONTRIBUTING.md](CONTRIBUTING.md) how to help and how releases are made. The user guide is [tools/GUIDE.txt](tools/GUIDE.txt).
 

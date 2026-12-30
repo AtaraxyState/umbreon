@@ -1,0 +1,45 @@
+name: Pictures
+
+# Films the GIFs of the README on a clean machine. By hand: download them from the run, look at them, then put them in docs/.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST: "1.101.0"
+
+jobs:
+  film:
+    name: Film
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust
+        run: |
+          rustup toolchain install "$env:RUST-x86_64-pc-windows-gnu" --profile minimal --target x86_64-pc-windows-msvc
+          rustup default "$env:RUST-x86_64-pc-windows-gnu"
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ env.RUST }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+      - run: cargo build --locked --release -p umbreon-wm --target x86_64-pc-windows-msvc
+      - run: choco install ffmpeg -y --no-progress
+      - name: Film
+        shell: powershell
+        run: tools\windows\film.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: |
+            docs/*.gif
+            ${{ runner.temp }}/film/*.txt
+            ${{ runner.temp }}/film/*.log
+          retention-days: 3
