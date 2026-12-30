@@ -1,4 +1,5 @@
 //! A line of text being typed.
+use crate::prefs::{self, S};
 use alloc::string::String;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -90,6 +91,22 @@ impl Field {
                 self.insert(c.encode_utf8(&mut [0; 4]));
                 return Some(true);
             }
+            Key::Char(c @ ('a' | 'e' | 'u' | 'k' | 'w')) if m.ctrl && prefs::on(S::Readline) => {
+                let to = match c {
+                    'a' | 'u' => 0,
+                    'e' | 'k' => self.text.len(),
+                    _ => self.step(true, true),
+                };
+                if matches!(c, 'a' | 'e') {
+                    (self.caret, self.anchor) = (to, to);
+                    return Some(false);
+                }
+                // The others cut from the caret to there.
+                self.anchor = to;
+                let had = to != self.caret;
+                self.insert("");
+                return Some(had);
+            }
             Key::Char('a') if m.ctrl => {
                 (self.anchor, self.caret) = (0, self.text.len());
                 return Some(false);
@@ -141,5 +158,11 @@ mod tests {
         assert_eq!(f.key(Key::Back, no), Some(false));
         assert_eq!(f.text, "");
         assert_eq!(f.key(Key::Enter, no), None);
+        crate::prefs::with(&[(S::Readline, crate::prefs::Value::On(true))], || {
+            f.insert("un deux trois");
+            assert_eq!((f.key(Key::Char('w'), ctrl), f.text.as_str()), (Some(true), "un deux "));
+            assert_eq!((f.key(Key::Char('a'), ctrl), f.caret, f.anchor), (Some(false), 0, 0));
+            assert_eq!((f.key(Key::Char('k'), ctrl), f.text.as_str()), (Some(true), ""));
+        });
     }
 }

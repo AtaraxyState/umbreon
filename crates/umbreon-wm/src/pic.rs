@@ -200,6 +200,32 @@ fn packed(file: &[u8]) -> Result<Vec<u8>> {
     }
 }
 
+/// Writes a picture as a jpeg. `quality`: of 100.
+pub fn jpeg(p: &Picture, path: &[u16], quality: f32) -> bool {
+    let make = || unsafe {
+        let f = factory()?;
+        let c = f.CreateFormatConverter()?;
+        c.Initialize(&plain(&f, p)?, &GUID_WICPixelFormat24bppBGR, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
+        let to = f.CreateStream()?;
+        to.InitializeFromFilename(PCWSTR(path.as_ptr()), windows::Win32::Foundation::GENERIC_WRITE.0)?;
+        let e = f.CreateEncoder(&GUID_ContainerFormatJpeg, null())?;
+        e.Initialize(&to, WICBitmapEncoderNoCache)?;
+        let (mut page, mut set) = (None, None);
+        e.CreateNewFrame(&mut page, &mut set)?;
+        let page = page.ok_or(Error::empty())?;
+        if let Some(set) = &set {
+            let mut name = sys::wide("ImageQuality");
+            let what = StructuredStorage::PROPBAG2 { pstrName: PWSTR(name.as_mut_ptr()), ..Default::default() };
+            set.Write(1, &what, &windows::Win32::System::Variant::VARIANT::from((quality / 100.0).clamp(0.01, 1.0)))?;
+        }
+        page.Initialize(set.as_ref())?;
+        page.WriteSource(&c, null())?;
+        page.Commit()?;
+        e.Commit()
+    };
+    make().is_ok()
+}
+
 /// A picture as a png, without see-through parts if it has none.
 pub fn pack(p: &Picture) -> Option<Vec<u8>> {
     let whole = p.px.iter().all(|c| c >> 24 == 255);

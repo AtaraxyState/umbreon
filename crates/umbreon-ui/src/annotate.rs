@@ -1286,7 +1286,7 @@ impl Editor {
         }
         let b = &self.tools.back;
         let s = |v: f32| round(v * self.k);
-        let segments = ["S", "M", "L"].iter().map(|t| f.width(Face::Regular, t, CAPTION * self.k) + 2.0 * s(SM)).sum::<f32>() + 2.0 * s(BORDER).max(1.0);
+        let segments = ["S", "M", "L"].iter().map(|t| f.width(Face::Regular, t, crate::style::text(CAPTION) * self.k) + 2.0 * s(SM)).sum::<f32>() + 2.0 * s(BORDER).max(1.0);
         let (w, h, of) = match self.open {
             Open::Zoom => (s(164.0), s(48.0), ZOOM),
             Open::Capture => (s(84.0), s(48.0), CAPTURE),

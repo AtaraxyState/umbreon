@@ -1257,10 +1257,12 @@ impl Wm {
     /// A mistake in the file keeps the settings in use.
     fn load(&mut self) {
         let first = self.cfg.binds.is_empty();
-        let high = taskbar::thickness(1.0);
+        // At a scale where the smallest change is seen.
+        let room = || taskbar::room(&Rect::new(0, 0, 9999, 9999), 2.0);
+        let was = room();
         keep::read();
-        if self.cfg.bar && taskbar::thickness(1.0) != high {
-            self.world.outs.iter_mut().for_each(|o| o.work.t = o.rect.t + taskbar::thickness(o.scale));
+        if self.cfg.bar && room() != was {
+            self.world.outs.iter_mut().for_each(|o| o.work = taskbar::room(&o.rect, o.scale));
             self.dirty = true;
         }
         if !first {
@@ -1418,8 +1420,7 @@ impl Wm {
             let mut work = now.work[i];
             if self.cfg.bar {
                 // The whole monitor but the bar, whatever Explorer reserves for its hidden taskbar.
-                work = now.rect[i];
-                work.t += taskbar::thickness(now.dpi[i] as f64 / 96.0);
+                work = taskbar::room(&now.rect[i], now.dpi[i] as f64 / 96.0);
             }
             outs.push(Output { name, rect: now.rect[i], work, desk: before[i], scale: now.dpi[i] as f64 / 96.0, ..Output::default() });
         }

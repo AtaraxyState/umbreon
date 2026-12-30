@@ -282,7 +282,7 @@ const TABLE: f32 = 1.618;
 
 impl Tip {
     fn columns(v: &[(String, String)], f: &Fonts, k: f32) -> (f32, f32) {
-        let most = |face: Face, side: fn(&(String, String)) -> &str| v.iter().map(|r| f.width(face, side(r), CAPTION * k)).fold(0.0, f32::max);
+        let most = |face: Face, side: fn(&(String, String)) -> &str| v.iter().map(|r| f.width(face, side(r), text(CAPTION) * k)).fold(0.0, f32::max);
         let (key, value) = (most(Face::Regular, |r| &r.0), most(Face::Mono, |r| &r.1));
         let room = (280.0 - MD) * k;
         // The shorter column gets what it needs, the longer one the rest.
@@ -292,7 +292,7 @@ impl Tip {
 
     pub fn size(&self, f: &Fonts, k: f32) -> (f32, f32) {
         let (w, h) = match self {
-            Tip::Text(t) => (f.width(Face::Regular, t, CAPTION * k).min(280.0 * k), round(CAPTION * 1.362 * k)),
+            Tip::Text(t) => (f.width(Face::Regular, t, text(CAPTION) * k).min(280.0 * k), round(CAPTION * 1.362 * k)),
             Tip::Rows(v) => {
                 let (a, b) = Tip::columns(v, f, k);
                 (a + b + round(MD * k), v.len() as f32 * round(CAPTION * TABLE * k))
@@ -345,7 +345,7 @@ impl Ui<'_> {
     /// One line of text, its capitals centred on `cy`, cut with "…" at `max`. Returns the width.
     #[allow(clippy::too_many_arguments)]
     pub fn label(&mut self, face: Face, size: f32, t: &str, x: f32, cy: f32, max: f32, rgb: u32, alpha: f32) -> f32 {
-        let size = size * self.k;
+        let size = text(size) * self.k;
         let t = self.f.fit(face, t, size, max);
         let y = cy + self.f.face(face).cap_height(size) / 2.0;
         self.c.text(self.f, face, size, &t, x, y, rgb, alpha)
@@ -353,31 +353,46 @@ impl Ui<'_> {
 
     #[allow(clippy::too_many_arguments)]
     pub fn centred(&mut self, face: Face, size: f32, t: &str, cx: f32, cy: f32, max: f32, rgb: u32, alpha: f32) {
-        let w = self.f.width(face, t, size * self.k).min(max);
+        let w = self.wide(face, size, t).min(max);
         self.label(face, size, t, cx - w / 2.0, cy, max, rgb, alpha);
     }
 
     pub fn wide(&self, face: Face, size: f32, t: &str) -> f32 {
-        self.f.width(face, t, size * self.k)
+        self.f.width(face, t, text(size) * self.k)
     }
 
     pub fn icon(&mut self, i: char, size: f32, cx: f32, cy: f32, rgb: u32, alpha: f32) {
         self.c.icon(self.f, i, size * self.k, cx, cy, rgb, alpha);
     }
 
+    /// The background of a panel, whether it hangs from the bar or floats.
+    pub fn body(&mut self, b: R, hangs: bool) {
+        if hangs { self.hanging(b) } else { self.panel(b) }
+    }
+
+    /// An outline this wide at 100 %: none at all for zero.
+    pub fn outline(&self, s: S) -> f32 {
+        match prefs::num(s) {
+            v if v <= 0.0 => 0.0,
+            v => self.s(v).max(1.0),
+        }
+    }
+
     /// A panel's body: shadow, fill and thin outline.
-    pub fn panel(&mut self, b: R) {
-        let (rad, line) = (self.rad(RADIUS_XL), self.s(BORDER).max(1.0));
+    fn panel(&mut self, b: R) {
+        let (rad, line) = (self.rad(RADIUS_XL), self.outline(S::PanelLine));
         if prefs::on(S::PanelShadow) {
             self.c.shadow(b, [rad; 4], self.k);
         }
-        self.c.fill(b, rad, self.p.surface, 1.0);
-        self.c.border(b, rad, line, self.p.outline_variant, self.edged(S::PanelBorders));
+        self.c.fill(b, rad, self.p.surface, glass().0);
+        if line > 0.0 {
+            self.c.border(b, rad, line, self.p.edge(S::PanelInk), self.edged(S::PanelBorders));
+        }
         self.c.alpha = self.inside;
     }
 
     /// The background of a panel that hangs from the bar; its first row lies on the bar's last one.
-    pub fn hanging(&mut self, b: R) {
+    fn hanging(&mut self, b: R) {
         let f = self.rad(RADIUS_XL);
         let out = r(b.x - f, b.y, b.w + 2.0 * f, b.h);
         self.c.alpha = 1.0;
@@ -390,7 +405,7 @@ impl Ui<'_> {
 
     pub fn card(&mut self, b: R) {
         let (rad, line) = (self.rad(RADIUS_XL), self.s(BORDER).max(1.0));
-        self.c.fill(b, rad, self.p.surface_container, 1.0);
+        self.c.fill(b, rad, self.p.surface_container, glass().1);
         self.c.border(b, rad, line, self.p.outline_variant, self.edged(S::CardBorders));
     }
 
@@ -801,9 +816,9 @@ impl Ui<'_> {
 }
 
 /// Where `Ui::tip` explains `of`.
-pub fn tip_box(f: &Fonts, k: f32, of: &R, text: &str, room: &R) -> R {
+pub fn tip_box(f: &Fonts, k: f32, of: &R, words: &str, room: &R) -> R {
     let s = |v: f32| round(v * k);
-    let (w, h) = (ceil(f.width(Face::Regular, text, CAPTION * k)) + 2.0 * s(MD + 1.0), s(CAPTION * 1.362) + 2.0 * s(SM + 1.0));
+    let (w, h) = (ceil(f.width(Face::Regular, words, text(CAPTION) * k)) + 2.0 * s(MD + 1.0), s(CAPTION * 1.362) + 2.0 * s(SM + 1.0));
     let y = if of.bottom() + s(XS) + h <= room.bottom() { of.bottom() + s(XS) } else { of.y - s(XS) - h };
     r(round((of.cx() - w / 2.0).min(room.right() - w).max(room.x)), round(y), w, h)
 }
@@ -816,7 +831,7 @@ pub fn caret_at(fonts: &Fonts, k: f32, b: &R, f: &Field, x: f32) -> usize {
 pub fn caret_in(fonts: &Fonts, k: f32, b: &R, f: &Field, x: f32, size: f32, pad: f32) -> usize {
     let from = b.x + round(pad * k);
     let (mut at, mut i, mut before, mut last) = (None, 0, 0, 0.0);
-    let end = fonts.walk(Face::Regular, &f.text, size * k, |c, dx| {
+    let end = fonts.walk(Face::Regular, &f.text, text(size) * k, |c, dx| {
         if at.is_none() && i > 0 && x - from < (last + dx) / 2.0 {
             at = Some(before);
         }

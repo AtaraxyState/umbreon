@@ -62,9 +62,14 @@ const LINE: f32 = 21.25;
 impl Control {
     fn items(&self, filter: u32) -> Vec<Item> {
         let all = &self.info.notes;
+        let grouped = prefs::on(prefs::S::NoteGroup);
         let ok = |n: &Note| filter == 0 || n.age.min(2) + 1 == filter;
         let mut out: Vec<Item> = Vec::new();
         for (i, n) in all.iter().enumerate().filter(|(_, n)| ok(n)) {
+            if !grouped {
+                out.push(Item { note: i, kind: Kind::One, count: 1 });
+                continue;
+            }
             if all[..i].iter().any(|o| ok(o) && o.app == n.app) {
                 continue;
             }
@@ -153,12 +158,12 @@ impl Control {
                 }
                 let room = u.s(wide - 24.0 - if i.kind == Kind::Child { 16.0 } else { 0.0 });
                 let open = self.notes.long.contains(&n.id) && i.kind != Kind::Pile;
-                let text = |face, t: &str, lines| {
-                    let all = u.f.wrap(face, t, BODY * u.k, room, 500);
-                    if open || all.len() <= lines { (all, false) } else { (u.f.wrap(face, t, BODY * u.k, room, lines), true) }
+                let cut = |face, t: &str, lines| {
+                    let all = u.f.wrap(face, t, text(BODY) * u.k, room, 500);
+                    if open || all.len() <= lines { (all, false) } else { (u.f.wrap(face, t, text(BODY) * u.k, room, lines), true) }
                 };
-                let (title, a) = text(Face::Bold, if n.title.is_empty() { "Untitled notification" } else { &n.title }, 2);
-                let (body, b) = text(Face::Regular, &n.body, 3);
+                let (title, a) = cut(Face::Bold, if n.title.is_empty() { "Untitled notification" } else { &n.title }, 2);
+                let (body, b) = cut(Face::Regular, &n.body, 3);
                 let lines = |v: &[String]| if v.is_empty() { 0.0 } else { 8.0 + LINE + 20.0 * (v.len() - 1) as f32 };
                 let rows = rows(u.f, u.k, n.answers.iter().map(|a| a.1.as_str()), room / u.k);
                 let high = 60.0 + lines(&title) + lines(&body) + if rows.is_empty() { 0.0 } else { SM - XS + (CONTROL + XS) * rows.len() as f32 };

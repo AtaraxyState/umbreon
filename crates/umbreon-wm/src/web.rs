@@ -3,11 +3,18 @@ use crate::sys;
 use alloc::vec::Vec;
 use core::ffi::c_void;
 use core::ptr::{null, null_mut};
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 type H = *mut c_void;
 
+/// Someone wants nothing to be asked of anyone.
+pub static OFFLINE: AtomicBool = AtomicBool::new(false);
+
 /// https://`host``path`, if it answers "here it is". 16 MB at most.
 pub fn get(host: &str, path: &str) -> Option<Vec<u8>> {
+    if OFFLINE.load(Relaxed) {
+        return None;
+    }
     // Windows unpacking some answers fails while it reads them (Open-Meteo's): those are asked again as they are.
     ask(host, path, true).or_else(|| ask(host, path, false))
 }

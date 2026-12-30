@@ -32,6 +32,8 @@ pub unsafe fn release(o: Obj) {
 static mut TELL: (HWND, u32) = (null_mut(), 0);
 static mut DEVICES: Obj = null_mut();
 static mut VOLUME: Obj = null_mut();
+/// The default microphone, when someone wants to see its level change, and its message. Listening to its level does not open it.
+static mut MIC: (Obj, u32) = (null_mut(), 0);
 
 /// One object answers both kinds of news. It lives as long as the program, so its count does not matter.
 #[repr(C)]
@@ -44,7 +46,7 @@ unsafe impl Sync for Ear {}
 
 unsafe extern "system" fn query(me: Obj, id: *const GUID, out: *mut Obj) -> i32 {
     let is = |g: &GUID| unsafe { (*id).data1 == g.data1 && (*id).data2 == g.data2 && (*id).data3 == g.data3 && (*id).data4 == g.data4 };
-    let ours = if core::ptr::eq(me, (&raw const LEVEL_EAR).cast()) { is(&ICHANGED) } else { is(&IDEVICES) };
+    let ours = if core::ptr::eq(me, (&raw const DEVICE_EAR).cast()) { is(&IDEVICES) } else { is(&ICHANGED) };
     let ok = ours || is(&IUNKNOWN);
     unsafe { *out = if ok { me } else { null_mut() } };
     if ok { 0 } else { E_NOINTERFACE }
@@ -53,10 +55,11 @@ unsafe extern "system" fn count(_: Obj) -> u32 {
     1
 }
 /// Data: GUID, BOOL muted, f32 level.
-unsafe extern "system" fn level_changed(_: Obj, d: *const u8) -> i32 {
+unsafe extern "system" fn level_changed(me: Obj, d: *const u8) -> i32 {
     unsafe {
+        let what = if core::ptr::eq(me, (&raw const MIC_EAR).cast()) { MIC.1 } else { TELL.1 };
         let (muted, level) = (*(d.add(16) as *const i32), *(d.add(20) as *const u32));
-        PostMessageW(TELL.0, TELL.1, muted as usize, level as isize);
+        PostMessageW(TELL.0, what, muted as usize, level as isize);
     }
     0
 }
@@ -64,8 +67,9 @@ unsafe extern "system" fn nothing2(_: Obj, _: *const u16, _: usize) -> i32 {
     0
 }
 unsafe extern "system" fn default_changed(_: Obj, flow: i32, role: i32, _: *const u16) -> i32 {
-    if flow == 0 && role == 0 {
-        unsafe { PostMessageW(TELL.0, TELL.1 + 1, 0, 0) };
+    let what = unsafe { if flow == 0 { TELL.1 } else { MIC.1 } };
+    if flow < 2 && role == 0 && what != 0 {
+        unsafe { PostMessageW(TELL.0, what + 1, 0, 0) };
     }
     0
 }
@@ -73,7 +77,50 @@ unsafe extern "system" fn default_changed(_: Obj, flow: i32, role: i32, _: *cons
 static LEVEL: Table = Table([query as _, count as _, count as _, level_changed as _, null(), null(), null(), null()]);
 static DEVICE: Table = Table([query as _, count as _, count as _, nothing2 as _, nothing2 as _, nothing2 as _, default_changed as _, nothing2 as _]);
 static LEVEL_EAR: Ear = Ear { table: &LEVEL.0 };
+static MIC_EAR: Ear = Ear { table: &LEVEL.0 };
 static DEVICE_EAR: Ear = Ear { table: &DEVICE.0 };
+
+/// Follows the default microphone and gives its level, or lets go of it: without a message.
+pub fn mic(message: u32) -> Option<(f32, bool)> {
+    unsafe {
+        MIC.1 = message;
+        if DEVICES.is_null() {
+            return None;
+        }
+        attach(1, &raw mut MIC.0, &MIC_EAR, message != 0).map(|m| m.1)
+    }
+}
+
+/// Lets go of the device in `held`, then holds the default one of this flow. Gives its name, its level, whether it is muted.
+unsafe fn attach(flow: i32, held: *mut Obj, ear: &'static Ear, wanted: bool) -> Option<(String, (f32, bool))> {
+    unsafe {
+        if !(*held).is_null() {
+            let deaf: unsafe extern "system" fn(Obj, *const Ear) -> i32 = transmute(slot(*held, 4));
+            deaf(*held, ear);
+            release(*held);
+            *held = null_mut();
+        }
+        let mut dev = null_mut();
+        let find: unsafe extern "system" fn(Obj, i32, i32, *mut Obj) -> i32 = transmute(slot(DEVICES, 4));
+        if !wanted || find(DEVICES, flow, 0, &mut dev) < 0 {
+            return None;
+        }
+        let activate: unsafe extern "system" fn(Obj, *const GUID, u32, *const c_void, *mut Obj) -> i32 = transmute(slot(dev, 3));
+        let name = name_of(dev);
+        let ok = activate(dev, &IVOLUME, CLSCTX_ALL, null(), held) >= 0;
+        release(dev);
+        if !ok {
+            *held = null_mut();
+            return None;
+        }
+        let hear: unsafe extern "system" fn(Obj, *const Ear) -> i32 = transmute(slot(*held, 3));
+        hear(*held, ear);
+        let level: unsafe extern "system" fn(Obj, *mut f32) -> i32 = transmute(slot(*held, 9));
+        let muted: unsafe extern "system" fn(Obj, *mut i32) -> i32 = transmute(slot(*held, 15));
+        let (mut l, mut m): (f32, i32) = zeroed();
+        (level(*held, &mut l) >= 0 && muted(*held, &mut m) >= 0).then_some((name, (l, m != 0)))
+    }
+}
 
 /// Finds the default output. Returns its level and whether it is muted, None without one.
 pub fn open(tell: HWND, message: u32) -> Option<(f32, bool)> {
@@ -87,31 +134,9 @@ pub fn open(tell: HWND, message: u32) -> Option<(f32, bool)> {
             let hear: unsafe extern "system" fn(Obj, *const Ear) -> i32 = transmute(slot(DEVICES, 6));
             hear(DEVICES, &DEVICE_EAR);
         }
-        if !VOLUME.is_null() {
-            let deaf: unsafe extern "system" fn(Obj, *const Ear) -> i32 = transmute(slot(VOLUME, 4));
-            deaf(VOLUME, &LEVEL_EAR);
-            release(VOLUME);
-            VOLUME = null_mut();
-        }
-        let mut dev = null_mut();
-        let find: unsafe extern "system" fn(Obj, i32, i32, *mut Obj) -> i32 = transmute(slot(DEVICES, 4));
-        if find(DEVICES, 0, 0, &mut dev) < 0 {
-            return None;
-        }
-        let activate: unsafe extern "system" fn(Obj, *const GUID, u32, *const c_void, *mut Obj) -> i32 = transmute(slot(dev, 3));
-        NAME = name_of(dev);
-        let ok = activate(dev, &IVOLUME, CLSCTX_ALL, null(), &raw mut VOLUME) >= 0;
-        release(dev);
-        if !ok {
-            VOLUME = null_mut();
-            return None;
-        }
-        let hear: unsafe extern "system" fn(Obj, *const Ear) -> i32 = transmute(slot(VOLUME, 3));
-        hear(VOLUME, &LEVEL_EAR);
-        let level: unsafe extern "system" fn(Obj, *mut f32) -> i32 = transmute(slot(VOLUME, 9));
-        let muted: unsafe extern "system" fn(Obj, *mut i32) -> i32 = transmute(slot(VOLUME, 15));
-        let (mut l, mut m): (f32, i32) = zeroed();
-        (level(VOLUME, &mut l) >= 0 && muted(VOLUME, &mut m) >= 0).then_some((l, m != 0))
+        let (name, now) = attach(0, &raw mut VOLUME, &LEVEL_EAR, true)?;
+        NAME = name;
+        Some(now)
     }
 }
 

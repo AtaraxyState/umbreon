@@ -374,8 +374,8 @@ impl<'a> Canvas<'a> {
     /// The soft shadow around `b`, not under it.
     pub fn shadow(&mut self, b: R, rad: [f32; 4], k: f32) {
         let dark = style::shade() * self.alpha;
-        let (soft, down) = (style::SHADOW * k, style::SHADOW_DOWN * k);
-        let fallen = r(b.x, b.y + down, b.w, b.h);
+        let (soft, (side, down)) = (style::SHADOW * k, style::fall());
+        let fallen = r(b.x + side * k, b.y + down * k, b.w, b.h);
         let mut paint = |part: R| {
             self.each(&part, |x, y, p| {
                 let a = 1.0 - smoothstep(-soft, soft, distance(x, y, &fallen, &rad));

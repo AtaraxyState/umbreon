@@ -56,7 +56,12 @@ struct State {
     to: (i32, i32),
     dirty: bool,
     what: For,
+    /// Chosen, and waiting for Enter.
+    held: Option<Rect>,
 }
+
+/// What was chosen last, for whoever wants it again.
+static mut LAST: Option<Rect> = None;
 
 static mut STATE: Option<State> = None;
 
@@ -87,7 +92,7 @@ pub fn region(what: For) {
     let (start, m) = (micros(), screen::read());
     let mons = m.rect[..m.n].to_vec();
     // All of them at the same moment, before anything of ours shows.
-    let copies: Vec<Option<Sheet>> = mons.iter().map(copy).collect();
+    let copies: Vec<Option<Sheet>> = mons.iter().map(seen).collect();
     let copied = micros();
     let mut panes = Vec::new();
     for (n, clear) in copies.into_iter().enumerate() {
@@ -101,8 +106,9 @@ pub fn region(what: For) {
     }
     panes.iter().for_each(|p| _ = unsafe { ShowWindow(p.h, SW_SHOWNOACTIVATE) });
     let to = pointer();
+    let held = unsafe { LAST }.filter(|l| prefs::on(S::ShotAgain) && mons.iter().any(|m| m.hits(l)));
     let under = panes.iter().find(|p| p.at.has(to.0, to.1)).or(panes.first()).map(|p| p.h);
-    *state() = Some(State { panes, mons, from: None, to, dirty: false, what });
+    *state() = Some(State { panes, mons, from: None, to, dirty: held.is_some(), what, held });
     match under {
         Some(h) => panel::keyboard(h),
         None => *state() = None,
@@ -120,8 +126,17 @@ pub fn whole(which: Option<usize>) {
     let one = which.map(|n| mons.get(n).unwrap_or(&mons[m.primary]));
     let all = mons.iter().fold(mons[0], |a, r| Rect::new(a.l.min(r.l), a.t.min(r.t), a.r.max(r.r), a.b.max(r.b)));
     let part = *one.unwrap_or(&all);
-    let copies = mons.iter().filter(|r| r.hits(&part)).filter_map(|r| Some((*r, copy(r)?))).collect::<Vec<_>>();
+    let copies = mons.iter().filter(|r| r.hits(&part)).filter_map(|r| Some((*r, seen(r)?))).collect::<Vec<_>>();
     take(cut(copies.into_iter(), &part), if which.is_some() { "fullscreen" } else { "all" });
+}
+
+/// With the pointer, if someone wants it.
+fn seen(r: &Rect) -> Option<Sheet> {
+    let mut s = copy(r)?;
+    if prefs::on(S::ShotPointer) {
+        s.pointer(r);
+    }
+    Some(s)
 }
 
 pub fn copy(r: &Rect) -> Option<Sheet> {
@@ -156,9 +171,13 @@ fn pointer() -> (i32, i32) {
 pub fn frame(fonts: &mut Fonts, look: &Palette) {
     let Some(s) = state() else { return };
     s.dirty = false;
-    let part = s.from.map(|f| between(f, s.to, &s.mons));
+    let part = s.from.map(|f| between(f, s.to, &s.mons)).or(s.held);
+    // Its size is written once, where the pointer is or where it begins.
+    let at = s.held.map_or(s.to, |r| (r.l, r.t));
+    let at = if s.panes.iter().any(|p| p.at.has(at.0, at.1)) { at } else { s.to };
     for p in &mut s.panes {
-        let size = part.filter(|_| p.at.has(s.to.0, s.to.1)).map(|r| (r.w(), r.h()));
+        let size = part.filter(|_| p.at.has(at.0, at.1)).map(|r| (r.w(), r.h()));
+        p.shade.asks = s.held.is_some();
         let changed = p.shade.choose(part.map(|r| r.shift(-p.at.l, -p.at.t)), size, p.clear.all(), p.seen.all(), fonts, look);
         changed.iter().for_each(|r| p.seen.touch(p.h, &p.at, r));
     }
@@ -167,6 +186,10 @@ pub fn frame(fonts: &mut Fonts, look: &Palette) {
 /// Everything goes. Whoever had the keyboard gets it back, unless something else of ours comes next.
 fn close(next: bool) -> Option<State> {
     let s = state().take()?;
+    // Even of what was given up.
+    if let Some(r) = s.held {
+        unsafe { LAST = Some(r) };
+    }
     s.panes.iter().for_each(|p| _ = unsafe { DestroyWindow(p.h) });
     if !next {
         sys::send("bar-done");
@@ -180,6 +203,9 @@ pub fn screens() {
 }
 
 fn chosen(part: Rect) {
+    if let Some(s) = state().as_mut().filter(|_| !is_nothing(&part)) {
+        s.held = Some(part);
+    }
     let edits = state().as_ref().is_some_and(|s| matches!(s.what, For::Editor(_))) && !is_nothing(&part);
     let Some(s) = close(edits) else { return };
     if !is_nothing(&part) {
@@ -212,6 +238,10 @@ struct Chosen {
     pattern: String,
     save: bool,
     copy: bool,
+    /// Its quality, for a file that is a jpeg.
+    jpeg: Option<f32>,
+    /// The name says what was taken.
+    kind: bool,
 }
 
 /// A name that is not taken in the folder: its path, and itself.
@@ -220,7 +250,14 @@ fn name(kind: &str, c: &Chosen) -> (String, String) {
     let folder = if c.folder.is_empty() { wall::pictures() } else { c.folder.trim_end_matches('\\').into() };
     unsafe { windows_sys::Win32::Storage::FileSystem::CreateDirectoryW(sys::wide(&folder).as_ptr(), null()) };
     for n in 0.. {
-        let name = if n == 0 { format!("{stem}-{kind}.png") } else { format!("{stem}-{n}-{kind}.png") };
+        let mut name = stem.clone();
+        if n > 0 {
+            name += &format!("-{n}");
+        }
+        if c.kind {
+            name += &format!("-{kind}");
+        }
+        name += if c.jpeg.is_some() { ".jpg" } else { ".png" };
         let path = format!("{folder}\\{name}");
         if n == 1000 || pic::written(&sys::wide(&path)).is_none() {
             return (path, name);
@@ -244,7 +281,7 @@ pub fn keep(p: Picture, kind: &'static str, around: Option<(Backdrop, (u32, u32)
         sound::play(Sound::Capture);
     }
     let k = panel::largest();
-    let c = Chosen { folder: prefs::text(S::ShotFolder).into(), pattern: prefs::text(S::ShotName).into(), save: prefs::on(S::ShotSave), copy: prefs::on(S::ShotCopy) };
+    let c = Chosen { folder: prefs::text(S::ShotFolder).into(), pattern: prefs::text(S::ShotName).into(), save: prefs::on(S::ShotSave), copy: prefs::on(S::ShotCopy), jpeg: (prefs::pick(S::ShotFormat) == 1).then(|| prefs::num(S::ShotFine)), kind: prefs::on(S::ShotKind) };
     if !c.save && !c.copy {
         return;
     }
@@ -255,16 +292,21 @@ pub fn keep(p: Picture, kind: &'static str, around: Option<(Backdrop, (u32, u32)
                 Some((b, colours)) => mark::framed(Some(&p), p.w, p.h, &b, colours, 1.0),
                 None => p,
             };
-            let png = pic::pack(&p).ok_or("Failed to encode the screenshot")?;
+            let (path, name) = if c.save { name(kind, &c) } else { Default::default() };
+            let file = sys::wide(&path);
+            if c.save && c.jpeg.is_some_and(|q| !pic::jpeg(&p, &file, q)) {
+                return Err("Failed to write the screenshot");
+            }
+            // What is copied is always a png.
+            let png = if c.copy || c.jpeg.is_none() { pic::pack(&p).ok_or("Failed to encode the screenshot")? } else { Vec::new() };
             let small = art_size((p.w as f32, p.h as f32)).and_then(|(w, h)| pic::scaled(&p, ((w * k + 0.5) as i32).max(1), ((h * k + 0.5) as i32).max(1)));
             let size = (p.w, p.h, png.len());
             drop(p);
-            let (path, name) = if c.save { name(kind, &c) } else { Default::default() };
-            if c.save && !sys::write_bytes(&sys::wide(&path), &png) {
+            if c.save && c.jpeg.is_none() && !sys::write_bytes(&file, &png) {
                 return Err("Failed to write the screenshot");
             }
             let ready = c.copy.then(|| clip::ready(png));
-            note!("screenshot: {} x {}, {} KB, ready in {} ms\r\n", size.0, size.1, size.2 / 1024, (micros() - start) / 1000);
+            note!("screenshot: {} x {}, {}, ready in {} ms\r\n", size.0, size.1, if c.jpeg.is_some() { "jpeg".into() } else { format!("{} KB", size.2 / 1024) }, (micros() - start) / 1000);
             Ok((path, name, small, ready))
         },
         |r| match r {
@@ -279,7 +321,7 @@ pub fn keep(p: Picture, kind: &'static str, around: Option<(Backdrop, (u32, u32)
                     0 => sys::spawn(&format!("\"{path}\"")),
                     1 => sys::spawn(&format!("explorer.exe /select,\"{path}\"")),
                     2 => annotate::file(&path),
-                    _ => delete(&path, copied.take()),
+                    _ => delete(&path, copied.take().filter(|_| prefs::on(S::ShotForget))),
                 });
             }
             Err(why) => failed(why),
@@ -321,7 +363,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         match m {
             WM_LBUTTONDOWN => {
                 let p = at();
-                (s.from, s.to, s.dirty) = (Some(p), p, true);
+                (s.from, s.to, s.dirty, s.held) = (Some(p), p, true, None);
                 SetCapture(h);
             }
             WM_MOUSEMOVE => {
@@ -333,10 +375,20 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             WM_LBUTTONUP => {
                 if let Some(f) = s.from {
                     let part = between(f, at(), &s.mons);
-                    chosen(part);
+                    if prefs::on(S::ShotAsk) {
+                        ReleaseCapture();
+                        (s.from, s.held, s.dirty) = (None, Some(part).filter(|p| !is_nothing(p)), true);
+                    } else {
+                        chosen(part);
+                    }
                 }
             }
             WM_KEYDOWN if wp == VK_ESCAPE as usize => _ = close(false),
+            WM_KEYDOWN if wp == VK_RETURN as usize || wp == VK_SPACE as usize => {
+                if let Some(part) = s.held {
+                    chosen(part);
+                }
+            }
             WM_KEYDOWN if wp == VK_A as usize && GetKeyState(VK_CONTROL as i32) < 0 => {
                 let all = s.mons.iter().fold(s.mons[0], |a, r| Rect::new(a.l.min(r.l), a.t.min(r.t), a.r.max(r.r), a.b.max(r.b)));
                 chosen(all);

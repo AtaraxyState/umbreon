@@ -8,7 +8,7 @@ use core::ptr::{null, null_mut};
 use umbreon_ui::canvas::*;
 use umbreon_ui::edit::Key;
 use umbreon_ui::font::Fonts;
-use umbreon_ui::prefs::{S, num};
+use umbreon_ui::prefs::{S, num, on};
 use umbreon_ui::style::*;
 use umbreon_ui::toast::*;
 use umbreon_ui::ui::*;
@@ -110,19 +110,20 @@ impl State {
         let m = screen::read();
         self.base = micros();
         let mut room = f32::MAX;
-        for i in 0..m.n {
+        let only = on(S::NoteFollow).then(crate::bar::front);
+        for i in (0..m.n).filter(|i| only.is_none_or(|n| n == *i)) {
             let k = keep::scale(m.dpi[i]) * num(S::NoteScale);
             let px = |v: f32| (v * k + 0.5) as i32;
             let away = |s: S| (num(s) * m.dpi[i] as f32 / 96.0 + 0.5) as i32;
-            let (mon, w, (x, y)) = (m.rect[i], px(WIDTH), corner());
+            let (mon, w, (x, y)) = (m.rect[i], px(width()), corner());
             let left = match x {
                 -1 => mon.l + away(S::NoteX),
                 1 => mon.r - away(S::NoteX) - w,
                 _ => mon.l + (mon.w() - w) / 2,
             };
-            let top = mon.t + crate::taskbar::thickness(m.dpi[i] as f64 / 96.0);
-            let r = Rect::at(left, if y > 0 { mon.b - away(S::NoteY) - 1 } else { top + away(S::NoteY) }, w, 1);
-            room = room.min((mon.b - top - away(S::NoteY) - px(MD)) as f32 / k);
+            let free = crate::taskbar::room(&mon, m.dpi[i] as f64 / 96.0);
+            let r = Rect::at(left, if y > 0 { free.b - away(S::NoteY) - 1 } else { free.t + away(S::NoteY) }, w, 1);
+            room = room.min((free.h() - away(S::NoteY) - px(MD)) as f32 / k);
             let Some(sheet) = Sheet::new(w, 1) else { continue };
             let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
             let h = unsafe { CreateWindowExW(ex, CLASS, null(), WS_POPUP, r.l, r.t, w, 1, null_mut(), null_mut(), GetModuleHandleW(null()), null()) };
@@ -147,6 +148,8 @@ impl State {
     fn said(&mut self, s: Say, pane: HWND) {
         match s {
             Say::Nothing => return,
+            // In its turn: this pile is in use.
+            Say::Closed(id) if !on(S::NoteKeep) => crate::later::here(move || inbox::drop([id].into())),
             Say::Draw | Say::Closed(_) => {}
             Say::Opened(id) => {
                 unsafe { AllowSetForegroundWindow(ASFW_ANY) };

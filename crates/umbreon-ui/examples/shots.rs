@@ -1,4 +1,5 @@
 //! Draws every panel into raw pictures for tools/compare.py: `cargo run --example shots -- FOLDER [scale]`.
+//! `PREFS="osd.border_width=3;bar.default.position=bottom"` draws them with these settings.
 use umbreon_ui::{bar, canvas::*, control::{self, Control, Gadget, Info, Known, Machine, Note, Screen, Station, Words}, edit::*, font::*, icons, launcher::*, osd, session::SessionPanel, style::*, ui::*};
 
 /// Emoji only, from Windows' font when the third argument says where it is.
@@ -62,13 +63,23 @@ fn launcher() -> Launcher {
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
+    let set = std::env::var("PREFS").unwrap_or_default();
+    let set = set.split(';').filter_map(|p| p.split_once('=')).map(|(p, v)| {
+        let v = match v {
+            "true" | "false" => Value::On(v == "true"),
+            _ => v.parse().map_or_else(|_| Value::Text(v.into()), Value::Num),
+        };
+        (p.to_string(), v)
+    });
+    umbreon_ui::prefs::all().take(set.collect());
     let k = a.get(2).map_or(1.0, |s| s.parse().unwrap());
     let mut s = Shots { folder: a[1].clone(), k, fonts: Fonts::new() };
     let font = a.get(3).map(|p| &*std::fs::read(p).unwrap().leak());
     let mut pics = Some_(font.and_then(Emoji::new), None);
-    s.save("osd-65", osd::WIDTH, osd::HEIGHT, None, |u, b| osd::Note::volume(0.65, false).draw(u, b, 1.0));
+    let (w, h) = osd::Note::volume(0.65, false).size();
+    s.save("osd-65", w, h, None, |u, b| osd::Note::volume(0.65, false).draw(u, b, 1.0));
     s.save("osd-mute", osd::WIDTH, osd::HEIGHT, None, |u, b| osd::Note { icon: icons::VOLUME_X, ..osd::Note::volume(1.0, true) }.draw(u, b, 1.0));
-    let shown = bar::Shown { clock: "23:54".into(), media: None, tray: vec![], unread: false, quiet: true, net: bar::Net::Wifi(50), net_name: "Maison".into(), blue: Some((true, 0)), sound: Some((0.0, false)), battery: Some((81, false)), light: None, monitor: None };
+    let shown = bar::Shown { clock: "23:54".into(), media: None, tray: vec![], unread: false, quiet: true, net: bar::Net::Wifi(50), net_name: "Maison".into(), blue: Some((true, 0)), sound: Some((0.0, false)), battery: Some((81, false)), light: None, monitor: None, more: bar::More::NONE };
     s.save("bar", 2560.0 - 2.0 * bar::ends(), bar::height(), None, |u, b| {
         bar::shadow(&mut u.c, b, (bar::form().1 * u.k).round(), bar::form().0, u.k);
         shown.draw(u, b, &bar::Spaces { shown: 0, count: 1, focused: true, used: 0 }, &mut bar::Motion::default(), &mut Some_(None, None))
@@ -169,7 +180,7 @@ fn main() {
                 pile.click(Id(10, 1), false, 0.0);
                 pile.measure(&s.fonts, -1000.0);
             }
-            s.save(name, WIDTH, pile.height(), None, |u, b| pile.draw(u, b, &mut Some_(None, None), false));
+            s.save(name, width(), pile.height(), None, |u, b| pile.draw(u, b, &mut Some_(None, None), false));
         }
     }
     let song = control::Media { title: "Morceau de test".into(), artist: "Umbreon".into(), playing: true, long: 20_000_000, previous: true, next: true, ..Default::default() };

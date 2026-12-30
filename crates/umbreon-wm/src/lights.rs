@@ -207,6 +207,13 @@ pub fn set(n: usize, v: f32) {
     all_take(n, v.clamp(prefs::num(S::LightLeast), 1.0));
 }
 
+/// All of them take this: the hour wants it.
+pub fn every(v: f32) {
+    let v = whole(v);
+    bar::light(Some(v));
+    (0..all().len()).for_each(|i| one(i, v));
+}
+
 fn one(n: usize, v: f32) {
     let Some(w) = WANTED.get(n) else { return };
     w.store((v.clamp(0.0, 1.0) * 1000.0) as u32, Release);

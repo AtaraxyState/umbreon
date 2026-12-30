@@ -158,13 +158,22 @@ static mut ASKED: Asked = Asked { place: String::new(), fahrenheit: false, when:
 /// Shows what is known, and asks again if the place changed or the answer is half an hour old. A failure is asked again after
 /// five minutes.
 fn sky(i: &mut Info) {
+    watch_sky(prefs::num(S::WeatherEvery));
+    show_sky(i);
+}
+
+/// Asks for the weather if what is known of it is older than this many minutes.
+pub fn watch_sky(old: f32) {
+    if !prefs::on(S::WeatherOn) || prefs::on(S::Offline) {
+        return;
+    }
     let (place, fahrenheit): (String, bool) = (prefs::text(S::Place).trim().into(), prefs::on(S::Fahrenheit));
     let a = unsafe { &mut *(&raw mut ASKED) };
     if (a.place.as_str(), a.fahrenheit) != (place.as_str(), fahrenheit) {
         (a.place, a.fahrenheit, a.when, a.sky, a.said) = (place.clone(), fahrenheit, 0, None, String::new());
     }
     let age = umbreon_win::clock::micros() - a.when;
-    let wait = if a.sky.is_some() { 30 * 60 } else { 5 * 60 } as i64 * 1_000_000;
+    let wait = if a.sky.is_some() { old as i64 } else { 5 } * 60_000_000;
     if !place.is_empty() && !a.asking && (a.when == 0 || age > wait) {
         a.asking = true;
         later::run(
@@ -173,20 +182,32 @@ fn sky(i: &mut Info) {
                 let a = unsafe { &mut *(&raw mut ASKED) };
                 (a.asking, a.when) = (false, umbreon_win::clock::micros());
                 match r {
-                    Ok(s) => (a.sky, a.said) = (Some(s), String::new()),
+                    Ok(s) => {
+                        crate::day::told(&s);
+                        (a.sky, a.said) = (Some(s), String::new());
+                    }
                     Err(e) => {
                         note!("weather: {e}\r\n");
                         (a.sky, a.said) = (None, e);
                     }
                 }
                 change(show_sky);
+                bar::more();
             },
         );
     }
-    show_sky(i);
+}
+
+/// The weather that was told last.
+pub fn sky_now() -> Option<&'static Sky> {
+    unsafe { (*(&raw const ASKED)).sky.as_ref() }.filter(|_| prefs::on(S::WeatherOn))
 }
 
 fn show_sky(i: &mut Info) {
+    if !prefs::on(S::WeatherOn) {
+        (i.sky, i.sky_said, i.weather) = (None, "It is switched off in the settings.".into(), (icons::WEATHER_CLOUD, String::new()));
+        return;
+    }
     let a = unsafe { &*(&raw const ASKED) };
     (i.sky, i.sky_said) = (a.sky.clone(), a.said.clone());
     i.weather = match &a.sky {
@@ -506,11 +527,13 @@ pub fn act(a: Act) {
         }
         Act::Caffeine(on) => {
             quick::stay_awake(on);
+            bar::more();
             change(|i| i.caffeine = on);
             bar::note(Note::said(S::OsdAwake, if on { icons::CAFFEINE_ON } else { icons::CAFFEINE_OFF }, if on { "Caffeine On" } else { "Caffeine Off" }, on));
         }
         Act::NightLight(on) => {
             quick::set_night(on);
+            bar::more();
             change(|i| i.night = quick::night());
             bar::note(Note::said(S::OsdNight, if on { icons::NIGHTLIGHT_ON } else { icons::NIGHTLIGHT_OFF }, if on { "Running" } else { "Night Light Off" }, on));
         }
@@ -530,6 +553,7 @@ pub fn act(a: Act) {
         }
         Act::Power(n) => {
             quick::set_power(n);
+            bar::more();
             change(|i| i.power = quick::power());
             let (icon, name) = [(icons::POWERSAVER, "Power Saver"), (icons::BALANCED, "Balanced"), (icons::PERFORMANCE, "Performance")][(n as usize).min(2)];
             bar::note(Note::said(S::OsdPower, icon, name, true));

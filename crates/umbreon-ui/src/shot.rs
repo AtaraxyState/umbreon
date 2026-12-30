@@ -64,6 +64,8 @@ pub struct Shade {
     chosen: Option<Rect>,
     /// Where the edge and the size were drawn.
     marks: Vec<Rect>,
+    /// It waits for a key: the size says which.
+    pub asks: bool,
 }
 
 impl Shade {
@@ -71,7 +73,7 @@ impl Shade {
     pub fn new(w: i32, h: i32, k: f32, clear: &[u32], out: &mut [u32]) -> Shade {
         let left = left();
         out.iter_mut().zip(clear).for_each(|(o, c)| *o = dark(*c, left));
-        Shade { all: Rect::at(0, 0, w, h), k, left, chosen: None, marks: Vec::new() }
+        Shade { all: Rect::at(0, 0, w, h), k, left, chosen: None, marks: Vec::new(), asks: false }
     }
 
     /// Shows this as chosen. `size`: what to write next to it, on the monitor where the pointer is. Gives the parts of `out`
@@ -98,8 +100,12 @@ impl Shade {
                 out[row + r.l as usize..row + r.r as usize].fill(0xFF00_0000 | look.primary);
             }
         }
-        if let Some((w, h)) = size.filter(|_| prefs::on(S::ShotSize)) {
-            let text = format!("{w}x{h}");
+        let hint = self.asks && prefs::on(S::ShotHint);
+        if let Some((w, h)) = size.filter(|_| hint || prefs::on(S::ShotSize)) {
+            let mut text = if prefs::on(S::ShotSize) { format!("{w}x{h}") } else { Default::default() };
+            if hint {
+                text += if text.is_empty() { "Enter: capture   Esc: cancel" } else { "   Enter: capture   Esc: cancel" };
+            }
             let s = |v: f32| round(v * self.k);
             let (bw, bh) = (ceil(fonts.width(Face::Bold, &text, SIZE * self.k)) + s(2.0 * PAD.0), s(LINE + 2.0 * PAD.1));
             let (x, y) = self.place(&around, bw, bh);

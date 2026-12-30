@@ -402,7 +402,7 @@ impl Wall {
 
     fn draw_all(&mut self, u: &mut Ui, b: R, pics: &mut dyn Pictures) {
         (self.box_, self.k) = (b, u.k);
-        u.hanging(b);
+        u.body(b, self.hangs());
         let theme = self.theme();
         self.first_row(u);
         self.second_row(u, &theme);
@@ -817,7 +817,7 @@ impl Panel for Wall {
     }
 
     fn hangs(&self) -> bool {
-        true
+        prefs::pick(S::WallAt) == 0
     }
 
     fn open(&mut self, _: &str, now: f32) {
@@ -936,7 +936,7 @@ impl Panel for Wall {
         }
         match a.id {
             Some(Id(FIELD, _)) => {
-                let f = self.field_at(a.f.width(Face::Bold, "Wallpaper", TITLE * self.k));
+                let f = self.field_at(a.f.width(Face::Bold, "Wallpaper", text(TITLE) * self.k));
                 self.field.caret = caret_in(a.f, self.k, &f, &self.field, a.x, BODY, MD + 3.0);
                 (self.field.anchor, self.focus, self.blink) = (self.field.caret, true, a.now);
             }
@@ -958,7 +958,7 @@ impl Panel for Wall {
         }
         match a.held {
             Some(Id(FIELD, _)) => {
-                let f = self.field_at(a.f.width(Face::Bold, "Wallpaper", TITLE * self.k));
+                let f = self.field_at(a.f.width(Face::Bold, "Wallpaper", text(TITLE) * self.k));
                 self.field.caret = caret_in(a.f, self.k, &f, &self.field, a.x, BODY, MD + 3.0);
                 Go::Draw
             }

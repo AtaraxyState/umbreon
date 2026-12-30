@@ -320,16 +320,7 @@ pub fn ask(a: Ask) {
                 move |v| match v {
                     Some(v) if put(&v) => {
                         if paste {
-                            later::run(elsewhere, |ok| {
-                                if ok {
-                                    match prefs::pick(S::ClipPaste) {
-                                        0 => {}
-                                        3 => bar::press(&[VK_CONTROL, VK_SHIFT, VK_V]),
-                                        4 => bar::press(&[VK_SHIFT, VK_INSERT]),
-                                        _ => bar::press(&[VK_CONTROL, VK_V]),
-                                    }
-                                }
-                            });
+                            hand_over(prefs::pick(S::ClipPaste));
                         }
                     }
                     _ => note!("copy {id}: not put back\r\n"),
@@ -337,6 +328,19 @@ pub fn ask(a: Ask) {
             );
         }
     }
+}
+
+/// Presses the keys that paste, once another program has the keyboard. `how`: as the settings count it.
+pub fn hand_over(how: usize) {
+    if how == 0 {
+        return;
+    }
+    later::run(elsewhere, move |ok| match how {
+        _ if !ok => {}
+        3 => bar::press(&[VK_CONTROL, VK_SHIFT, VK_V]),
+        4 => bar::press(&[VK_SHIFT, VK_INSERT]),
+        _ => bar::press(&[VK_CONTROL, VK_V]),
+    });
 }
 
 fn wide_bytes(s: &str) -> Vec<u8> {

@@ -240,7 +240,11 @@ Features first; tuning comes later, on the real machine. Each step ends with som
 - **Blur behind other apps' windows, GLSL effects.** These need a compositor. Our own bar and panels need none: on this user's Linux they are opaque
   (bar 1.0, panels `solid`, toasts and volume 0.97), so the blur set in Umbriel does not show there.
 - **Title bars.** Those Windows draws are taken away (`no_titles`), a thin edge of about 8 px stays. Programs that draw their own keep it.
-- **Noctalia's settings window** is there, with what has a meaning on Windows. It writes `noctalia.toml` with Noctalia's names.
+- **Noctalia's settings window** is there, with what has a meaning on Windows. It writes `noctalia.toml` with Noctalia's names. All of them are
+  in one table, `umbreon-ui/src/prefs.rs`. Left out: what belongs to Wayland, systemd or the lock screen, the dock, the desktop widgets, a bar
+  on the left or right, online calendars, custom palettes and the message shown when a program uses the microphone or the camera.
+- **One of these defaults differs from Noctalia's.** The on-screen display for the microphone level is off, because programs change that level by themselves.
+- **Day and night** follow the sun of the weather's town, or the times written in the settings (`umbreon-wm/src/day.rs`).
 - **Anti-cheats.** Nothing is done to a game besides showing, placing and giving it the keyboard, and nothing to hide from its anti-cheat.
   One may still object to a global keyboard hook: only a trial on the real machine can say.
 - **Antivirus.** On 27 December, Defender in the VM took the installed program for malware (`Behavior:Win32/Persistence.A!ml`) and removed

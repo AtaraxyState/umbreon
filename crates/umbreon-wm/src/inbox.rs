@@ -12,6 +12,7 @@ use core::ptr::null_mut;
 use core::sync::atomic::{AtomicBool, Ordering::*};
 use umbreon_ui::canvas::Picture;
 use umbreon_ui::control::Note;
+use umbreon_ui::prefs::{self, S};
 use umbreon_ui::ui::Pic;
 use umbreon_ui::xml::{self, Letter, Press};
 use windows::UI::Notifications::Management::UserNotificationListener as Listener;
@@ -257,7 +258,7 @@ fn last_part(app: &str) -> String {
 /// The large picture, no larger than it is shown.
 fn large(app: &str, l: &Letter) -> Option<Picture> {
     let k = panel::largest();
-    pic::within(&file(&l.large, app)?, (283.0 * k + 0.5) as i32, (140.0 * k + 0.5) as i32)
+    pic::within(&file(&l.large, app)?, (umbreon_ui::toast::room() * k + 0.5) as i32, (140.0 * k + 0.5) as i32)
 }
 
 fn came(g: Got, old: Option<u32>, silent: bool) {
@@ -317,6 +318,14 @@ fn banner(app: &str) -> bool {
 
 /// The bell and the page of the control centre.
 fn changed() {
+    let hours = prefs::num(S::NoteHours) as u64;
+    if hours > 0 {
+        let since = moment().saturating_sub(hours * 36_000_000_000);
+        let old: Vec<u32> = all().iter().filter(|g| g.row.when < since).map(|g| g.row.id).collect();
+        if !old.is_empty() {
+            return drop(old);
+        }
+    }
     if center::reads_notes() {
         all().iter_mut().for_each(|g| g.seen = true);
     }

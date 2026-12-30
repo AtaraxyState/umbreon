@@ -18,6 +18,7 @@ use umbreon_ui::ui::Pic;
 use umbreon_ui::wall::{Ask, Entry, Kept, Wall, same, shape};
 use umbreon_win::{clock, screen};
 use strip_core::Rect;
+use windows::Win32::Foundation::COLORREF;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::{DESKTOP_WALLPAPER_POSITION, DesktopWallpaper, IDesktopWallpaper};
 use windows::core::PCWSTR;
@@ -53,8 +54,7 @@ pub fn start(w: &mut Wall) -> Option<Palette> {
     if let Some(t) = sys::read(&sys::local(KEPT)) {
         w.kept = Kept::restore(&t);
     }
-    // Without a place on Earth it is always day, as in Noctalia.
-    w.day = true;
+    w.day = crate::day::is();
     unsafe { LIGHT = w.kept.now().mode.light(w.day) };
     let t = sys::read(&sys::local(LOOK))?;
     let v: Vec<u32> = t.split_whitespace().filter_map(|c| u32::from_str_radix(c, 16).ok()).collect();
@@ -92,6 +92,17 @@ pub fn fill(how: usize) {
     ask(Ask::Fill);
 }
 
+/// Day became night, or the other way round.
+pub fn turned() {
+    colours(false);
+    panel::redraw();
+}
+
+/// Whether the apps of Windows are light.
+pub fn is_light() -> bool {
+    unsafe { LIGHT }
+}
+
 /// What is chosen about colours besides the theme is something else. `apps`: Windows' own follow from now on.
 pub fn settled(apps: bool) {
     colours(false);
@@ -111,6 +122,7 @@ fn save(w: &mut Wall) {
 fn colours(by_hand: bool) {
     let w = panel::wall();
     let t = w.kept.now();
+    w.day = crate::day::is();
     let light = t.mode.light(w.day);
     let (turn, told) = unsafe {
         TURN += 1;
@@ -120,14 +132,20 @@ fn colours(by_hand: bool) {
     let md5 = w.community.iter().find(|l| l.name == t.name()).map(|l| l.md5.clone());
     let kept = (t.source == Source::Wallpaper).then(|| w.kept.clone());
     let (asked, last) = (t.clone(), w.kept.last.clone());
-    let pure = !light && prefs::on(S::PureBlack);
+    // Ours may have been told to stay as they are.
+    let apps = light;
+    let light = [light, false, true][prefs::pick(S::ShellMode).min(2)];
+    let stark = prefs::on(S::Contrast);
+    let pure = !light && (stark || prefs::on(S::PureBlack));
+    bar::more();
     later::run(
         move || {
             let (p, from) = match kept {
-                Some(k) => taken(&t, light, pure, &k),
+                Some(k) => taken(&t, light, pure as u64 | (stark as u64) << 1, &k),
                 None => look(&t, light, md5).map(|p| (p, String::new())),
             }?;
-            Some((if pure { theme::black(&p) } else { p }, from))
+            let p = if pure { theme::black(&p) } else { p };
+            Some((if stark { p.stark(light) } else { p }, from))
         },
         move |p| {
             // Windows says that the wallpaper changed after we changed it: that asks for the same colours again.
@@ -140,22 +158,41 @@ fn colours(by_hand: bool) {
             let v: Vec<String> = p.all().iter().map(|c| format!("{c:06x}")).collect();
             sys::write(&sys::local(LOOK), &format!("{}{from}", v.join(" ")));
             crate::explore::recolour();
+            ground();
         },
     );
     if !told && prefs::on(S::SyncApps) {
         // Last: it waits for programs that may be slow to answer.
-        later::run(move || windows_too(light), |_| {});
+        later::run(move || windows_too(apps), |_| {});
+    }
+}
+
+/// What is around a wallpaper that does not fill the screen, if someone chose it.
+pub fn ground() {
+    if let Some(c) = panel::colours().chosen(S::WallInk) {
+        let c = COLORREF((c >> 16 & 0xFF) | c & 0xFF00 | (c & 0xFF) << 16);
+        later::run(
+            move || {
+                with(|d| unsafe {
+                    if d.GetBackgroundColor()? != c {
+                        d.SetBackgroundColor(c)?;
+                    }
+                    Ok(())
+                })
+            },
+            |_| {},
+        );
     }
 }
 
 /// The colours of the wallpaper, and what they were taken from. Slow. None: those of now are these.
-fn taken(t: &Theme, light: bool, pure: bool, kept: &Kept) -> Option<(Palette, String)> {
+fn taken(t: &Theme, light: bool, more: u64, kept: &Kept) -> Option<(Palette, String)> {
     let v = shown();
     // The one chosen last, if it is still there; else that of the main screen.
     let last = v.iter().find(|s| same(&chosen(&s.1, kept), &kept.last)).or(v.iter().find(|s| (s.0.l, s.0.t) == (0, 0))).or(v.first());
     let file = last.map(|s| sys::wide(&s.1));
     let made = file.and_then(|f| {
-        let n = f.iter().map(|c| *c as u64).chain([pic::written(&f)?, hash(t.name()) as u64, light as u64 | (pure as u64) << 1]).fold(0xCBF2_9CE4_8422_2325, |h: u64, c| (h ^ c).wrapping_mul(0x100_0000_01B3));
+        let n = f.iter().map(|c| *c as u64).chain([pic::written(&f)?, hash(t.name()) as u64, light as u64 | more << 1]).fold(0xCBF2_9CE4_8422_2325, |h: u64, c| (h ^ c).wrapping_mul(0x100_0000_01B3));
         let from = format!(" ={n:x}");
         if sys::read(&sys::local(LOOK)).is_some_and(|l| l.ends_with(&from)) {
             return Some(None);
@@ -471,7 +508,9 @@ fn list(dir: &str, flat: bool, deep: u32, out: &mut Vec<Entry>) {
 
 /// Where the wallpapers are, if someone said so. The thread that draws asks, the slow one calls `or_pictures`.
 fn chosen_folder() -> String {
-    prefs::text(S::WallFolder).into()
+    // Each half of the day may have its own.
+    let own = prefs::text(if is_light() { S::WallLight } else { S::WallDark });
+    if own.is_empty() { prefs::text(S::WallFolder) } else { own }.into()
 }
 
 fn or_pictures(dir: String) -> String {
