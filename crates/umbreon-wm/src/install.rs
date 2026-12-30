@@ -22,13 +22,15 @@ use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::Com::CoInitializeEx;
 use windows_sys::Win32::System::Environment::GetEnvironmentVariableW;
 use windows_sys::Win32::System::Registry::*;
-use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+use windows_sys::Win32::System::SystemInformation::{GetSystemDirectoryW, GetTickCount64};
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
 const EXE: &str = "umbreon.exe";
+/// A program replaced while it ran.
+const OLD: &str = "umbreon-ancien";
 /// In "Installed apps".
 const LISTED: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Umbreon";
 /// The programs Windows starts with the session of this user, and what the user turned off among them in Windows' settings.
@@ -472,8 +474,24 @@ l'autorisation une dernière fois.\n\nTes réglages restent.";
         if installed() != Some(way) {
             let mut p = [0u16; 600];
             let n = rt::exe(&mut p);
-            if !copy(&narrow(&p[..n]), &exe, false) {
-                return Err(format!("copie refusée vers {dir} (code {})", GetLastError()));
+            let me = narrow(&p[..n]);
+            for f in files(&dir, ".exe").iter().filter(|f| f.starts_with(OLD)) {
+                DeleteFileW(wide(&format!("{dir}\\{f}")).as_ptr());
+            }
+            if !copy(&me, &exe, false) {
+                let why = GetLastError();
+                // A window of the file explorer still runs from there. Windows writes over no program that runs, but lets it change
+                // its name: the window goes on with the old one, and the next installation deletes it.
+                let aside = format!("{dir}\\{OLD}{}.exe", GetTickCount64());
+                let moved = matches!(why, ERROR_SHARING_VIOLATION | ERROR_USER_MAPPED_FILE) && MoveFileW(wide(&exe).as_ptr(), wide(&aside).as_ptr()) != 0;
+                if !moved {
+                    return Err(format!("copie refusée vers {dir} (code {why})"));
+                }
+                if !copy(&me, &exe, false) {
+                    let why = GetLastError();
+                    MoveFileW(wide(&aside).as_ptr(), wide(&exe).as_ptr());
+                    return Err(format!("copie refusée vers {dir} (code {why})"));
+                }
             }
             CreateDirectoryW(wide(&format!("{dir}\\sounds")).as_ptr(), null());
             for f in files(&format!("{from}\\sounds"), ".wav") {
