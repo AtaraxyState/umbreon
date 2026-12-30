@@ -48,7 +48,7 @@ One program, `umbreon.exe` (2.6 MB, no C runtime), run as three processes, and f
 |---|---|---|
 | guard | Remembers windows and monitors, starts the other two, restarts them, puts everything back | 1.5 MB |
 | `--worker` | The window manager: layout, keys, mouse doors | 2.1 MB |
-| `--bar` | The bar on each monitor, notification icons, panels, overview, notifications | 4 MB, 5.2 MB after every panel was opened |
+| `--bar` | The bar on each monitor, notification icons, panels, overview, notifications | 5.5 MB, 12 MB after every panel was opened, on the real PC |
 
 ```
 crates/strip-core/      layout, no Windows calls, tested on Linux
@@ -109,7 +109,8 @@ browsers might freeze in them. It stays as the fallback if Windows refuses the l
 call into the app on every frame and may cost it its shadow and rounded corners. Cloaking: undocumented.
 
 **Known costs.** Screenshots of the whole desktop get two empty quarters. On the lock screen and the UAC prompt there are no doors, so the
-cursor crosses only at the corner. With three or more monitors, a middle one has no parking place that is both outside the box and nearest
+cursor crosses only at the corner, and no program may move it there. When Umbreon itself asks for administrator rights, it brings the
+cursor to the main monitor just before. With three or more monitors, a middle one has no parking place that is both outside the box and nearest
 to it.
 
 ### strip-core
@@ -278,6 +279,15 @@ Settled in the VM, with Windows 11 build 26200:
   table is in too many pieces or cannot be read, the old way answers.
 - **Memory freed is given back** after the start and when a panel closes (`rt::trim`, the counterpart of the `malloc_trim` of Umbriel and
   Noctalia): the bar holds 5.2 MB instead of 6.8 after two rounds of all panels.
+- **The graphics card, asked of the kernel** (`card.rs`, `D3DKMTQueryStatistics`, as the Task Manager does). NVIDIA's `nvml.dll` loads a second
+  copy of itself that stays after `FreeLibrary`: 20 MB until the program ended, from the first look at the control centre. Windows' counters
+  (PDH) kept 4 MB for one number on the bar; they are now opened only to follow another program, which must not be opened itself. The
+  bar went from 36 MB to 12 MB after two rounds of all panels, and its peak from 51 to 26. `nvidia-smi` shows a higher use on an idle card: it counts otherwise.
+  Reading one engine takes 0.4 ms, so only the first, those at work and one of the others in turn are read each second: 750 ms of CPU in
+  three minutes, against 859 with the counters and about 1,800 when all 14 were read.
+- **The border is held for a moment** (`glow.rs`): Windows Terminal sets its own colour up to 15 ms after it takes or loses the keyboard, and one
+  picture of it shows as a blink. A thread sets ours without a pause for 40 ms (0.6 µs a call), now and then until 250 ms, and ends.
+- **The background thread gives freed memory back as it ends** (`later.rs`): 5.4 MB at rest instead of 6.4.
 - **`umbreon-ui` is compiled for speed** (`opt-level = 3`): drawing is 1.3 to 1.8 times as fast for 240 KB more. The other crates gain nothing.
 - **The overview**: our own work is 0.1 to 0.3 ms a picture. The rest (2 to 3 ms, up to 90 in the VM) is Windows taking the places of the
   miniatures; only those that changed are said again, about 48 of 129. Measure it on the real graphics card before changing anything.
