@@ -69,8 +69,15 @@ pub fn scale(dpi: u32) -> f32 {
 
 // ---- for the settings window ----
 
-/// The settings that others keep are shown as they are now.
-pub fn mirror() {
+/// The same while the window is open, when the look or the launcher was changed from somewhere else: a panel or a command.
+pub fn follow() {
+    if options::is_open() {
+        mirror_look();
+        options::touch();
+    }
+}
+
+fn mirror_look() {
     let k = &panel::wall().kept;
     let t = &k.theme;
     say(S::Mode, Value::Pick(t.mode as usize));
@@ -82,6 +89,11 @@ pub fn mirror() {
     let l = panel::launcher();
     say(S::Grid, Value::On(l.grid));
     say(S::SortByUsage, Value::On(l.by_use));
+}
+
+/// The settings that others keep are shown as they are now.
+pub fn mirror() {
+    mirror_look();
     let file = sys::config("windows.toml").and_then(|t| umbreon_config::flat(&t)).unwrap_or_default();
     for (s, key) in [(S::BarOn, "bar"), (S::Admin, "admin"), (S::NoTitles, "no_titles"), (S::Seamless, "seamless_mouse"), (S::OwnFiles, "explorer")] {
         let v = file.iter().find(|f| f.0 == key).map(|f| &f.1);

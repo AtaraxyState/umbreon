@@ -2,7 +2,7 @@
 //!
 //! Folders are read, pictures made and files fetched aside. Nothing runs while the panel is closed.
 use crate::later::Lock;
-use crate::{bar, later, lights, options, over, panel, pic, sys, web};
+use crate::{bar, keep, later, lights, options, over, panel, pic, sys, web};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -730,6 +730,7 @@ pub fn ask(a: Ask) {
         }
         Ask::Look(by_hand) => colours(by_hand),
     }
+    keep::follow();
 }
 
 /// Noctalia's commands: `color-scheme-set wallpaper m3-content`, `theme-mode-set light`, `theme-mode-toggle`,
@@ -758,6 +759,7 @@ pub fn command(what: &str, rest: &str) {
     w.changed = true;
     save(w);
     colours(what != "color-scheme-set");
+    keep::follow();
     panel::redraw();
 }
 

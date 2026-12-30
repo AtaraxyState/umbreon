@@ -802,6 +802,7 @@ impl Shell {
         }
         if core::mem::take(&mut self.all.launcher.changed) {
             sys::write(&sys::local("launcher.txt"), &self.all.launcher.save());
+            keep::follow();
         }
     }
 

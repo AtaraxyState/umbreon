@@ -82,7 +82,8 @@ enum Part {
     Title(usize),
     /// A card: its section, its name, whether it opens and closes, and is open.
     Card(usize, &'static str, bool, bool),
-    Row(S, Vec<String>),
+    /// A setting, the lines about it, and whether what tells that it was changed goes below them.
+    Row(S, Vec<String>, bool),
     Lanes,
 }
 
@@ -304,17 +305,19 @@ impl Settings {
                             }
                             continue;
                         }
-                        let mut taken = self.control(u, *s);
-                        if prefs::all().chosen(*s) {
-                            taken += self.marks(u) + ROW;
+                        let mut room = wide - 2.0 * PADDING - self.control(u, *s) - SM;
+                        // In a narrow window there is no room beside the text: they go below it.
+                        let marks = if prefs::all().chosen(*s) { self.marks(u) + ROW } else { 0.0 };
+                        let below = marks > 0.0 && room - marks < self.least(u, *s);
+                        if !below {
+                            room -= marks;
                         }
-                        let room = wide - 2.0 * PADDING - taken - SM;
                         let about = u.f.wrap(Face::Regular, s.entry().about, crate::style::text(CAPTION) * u.k, room.max(120.0) * u.k, 9);
                         let high = 49.0 + match about.len() {
                             0 | 1 => 0.0,
                             n => 16.0 + 18.0 * (n - 2) as f32,
-                        };
-                        v.push(Placed { part: Part::Row(*s, about), y: at, high });
+                        } + if below { CONTROL_SM + XS } else { 0.0 };
+                        v.push(Placed { part: Part::Row(*s, about, below), y: at, high });
                         at += high + ROW;
                     }
                     v[card].high = at - ROW + PADDING - y;
@@ -331,6 +334,12 @@ impl Settings {
     /// The badge and the button beside what was changed.
     fn marks(&self, u: &Ui) -> f32 {
         (u.wide(Face::Bold, CAPTION, "Override") + u.wide(Face::Regular, CAPTION, "Reset")) / u.k + 2.0 * XS + SM + 2.0 * SM
+    }
+
+    /// The least the name of a setting and what it says about itself can do with.
+    fn least(&self, u: &Ui, s: S) -> f32 {
+        let more = if s.entry().advanced { SM + u.wide(Face::Bold, CAPTION, "Advanced") / u.k + 2.0 * XS } else { 0.0 };
+        (u.wide(Face::Bold, BODY, s.entry().label) / u.k + more).max(120.0)
     }
 
     fn lever(&mut self, u: &mut Ui, id: Id, on: bool) -> f32 {
@@ -536,7 +545,7 @@ impl Settings {
                         u.hit(r(q.x, q.y, q.w, u.s(if *open { 52.0 } else { 60.0 })), i);
                     }
                 }
-                Part::Row(s, about) => self.row(u, &q, *s, about),
+                Part::Row(s, about, below) => self.row(u, &q, *s, about, *below),
                 Part::Lanes => self.lanes(u, &q),
             }
         }
@@ -554,7 +563,7 @@ impl Settings {
         w
     }
 
-    fn row(&mut self, u: &mut Ui, q: &R, s: S, about: &[String]) {
+    fn row(&mut self, u: &mut Ui, q: &R, s: S, about: &[String], below: bool) {
         let e = s.entry();
         let pad = u.s(PADDING);
         let x = q.x + pad;
@@ -572,10 +581,10 @@ impl Settings {
         let b = r(end - wide, q.y, wide, q.h);
         if prefs::all().chosen(s) {
             let t = round(u.wide(Face::Regular, CAPTION, "Reset")) + 2.0 * u.s(SM);
-            let at = b.x - u.s(SM) - t;
-            self.words(u, r(at, round(b.cy() - u.s(CONTROL_SM) / 2.0), t, u.s(CONTROL_SM)), id(RESET, s), Look::Ghost, "Reset", SM, false);
             let w = round(u.wide(Face::Bold, CAPTION, "Override")) + 2.0 * u.s(XS);
-            self.badge(u, at - u.s(SM) - w, b.cy(), "Override", u.p.primary, 0.25, u.p.primary);
+            let (at, cy) = if below { (x + w + u.s(SM), q.bottom() - u.s(CONTROL_SM) / 2.0) } else { (b.x - u.s(SM) - t, b.cy()) };
+            self.words(u, r(at, round(cy - u.s(CONTROL_SM) / 2.0), t, u.s(CONTROL_SM)), id(RESET, s), Look::Ghost, "Reset", SM, false);
+            self.badge(u, at - u.s(SM) - w, cy, "Override", u.p.primary, 0.25, u.p.primary);
         }
         self.controls(u, &b, s);
     }
@@ -1272,5 +1281,22 @@ mod tests {
         s.go("osd");
         s.go("bar");
         assert!(s.open.is_empty() && s.field.text.is_empty());
+    }
+
+    /// What tells that a setting was changed stays clear of its control, and goes below its text where there is no room beside it.
+    #[test]
+    fn marks_in_a_narrow_window() {
+        mirror(S::Source, Value::Pick(1));
+        for (wide, below) in [(1020, false), (784, true)] {
+            let mut s = Settings::default();
+            s.go("appearance");
+            let (mut f, p, mut hits, mut px) = (crate::font::Fonts::new(), TOKYO_NIGHT_MOON.derive(), Vec::new(), alloc::vec![0u32; wide * 900]);
+            let mut u = Ui { c: Canvas::new(&mut px, wide as i32, 900), f: &mut f, p: &p, k: 1.0, hot: None, was: None, turn: 1.0, held: None, hits: &mut hits, now: 1e4, busy: false, inside: 1.0 };
+            s.draw_all(&mut u, r(0.0, 0.0, wide as f32, 900.0));
+            let find = |i: Id| hits.iter().find(|h| h.1 == i).unwrap().0;
+            let (reset, first) = (find(id(RESET, S::Source)), find(Id(PART, (S::Source as u32) << 8)));
+            assert_eq!(reset.x < LEFT + 120.0, below);
+            assert!(reset.right() <= first.x);
+        }
     }
 }

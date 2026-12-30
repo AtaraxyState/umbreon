@@ -264,6 +264,10 @@ fn main() {
         click(w, f, Id(310, 0));
         click(w, f, Id(310, 5));
     });
+    // A window as narrow as half of a small screen.
+    let mut w = Settings::default();
+    w.open("appearance", 0.0);
+    s.save("st-narrow", 784.0, 846.0, None, |u, b| w.draw(u, b, &mut Some_(None, None)));
     page(&mut s, "bar add", &mut |w, f| _ = click(w, f, Id(326, 1)));
     page(&mut s, "appearance search", &mut |w, _| "border".chars().for_each(|c| _ = w.key(Key::Char(c), Mods::default(), 0.0)));
     let (k, mut w) = (s.k, Settings::default());
