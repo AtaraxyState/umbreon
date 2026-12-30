@@ -80,7 +80,7 @@ pub fn mirror() {
     say(S::Grid, Value::On(l.grid));
     say(S::SortByUsage, Value::On(l.by_use));
     let file = sys::config("windows.toml").and_then(|t| umbreon_config::flat(&t)).unwrap_or_default();
-    for (s, key) in [(S::BarOn, "bar"), (S::Admin, "admin"), (S::NoTitles, "no_titles"), (S::Seamless, "seamless_mouse")] {
+    for (s, key) in [(S::BarOn, "bar"), (S::Admin, "admin"), (S::NoTitles, "no_titles"), (S::Seamless, "seamless_mouse"), (S::OwnFiles, "explorer")] {
         let v = file.iter().find(|f| f.0 == key).map(|f| &f.1);
         say(s, if let Some(Flat::On(v)) = v { Value::On(*v) } else { s.first() });
     }
@@ -123,7 +123,7 @@ pub fn changed(all: &[S], last: bool) {
         (l.grid, l.by_use) = (is_on(S::Grid), is_on(S::SortByUsage));
         sys::write(&sys::local("launcher.txt"), &l.save());
     }
-    for (s, key) in [(S::BarOn, "bar"), (S::Admin, "admin"), (S::NoTitles, "no_titles"), (S::Seamless, "seamless_mouse")] {
+    for (s, key) in [(S::BarOn, "bar"), (S::Admin, "admin"), (S::NoTitles, "no_titles"), (S::Seamless, "seamless_mouse"), (S::OwnFiles, "explorer")] {
         if has(&[s]) {
             let old = sys::config("windows.toml").unwrap_or_else(|| crate::settings::OWN[1].1.into());
             sys::write(&sys::own_path("windows.toml"), &umbreon_config::with_key(&old, key, if is_on(s) { "true" } else { "false" }));

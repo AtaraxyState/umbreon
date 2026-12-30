@@ -286,6 +286,7 @@ table! {
         NoTitles Elsewhere "windows.no_titles", "Hide Title Bars", "Remove the title bar Windows draws on classic programs, as Umbriel does; programs that draw their own keep it", YES;
         Seamless Elsewhere "windows.seamless_mouse", "Seamless Mouse", "Have the mouse cross from one monitor to the next in a straight line, by their real sizes; they are taken to stand level at the bottom", YES;
         MonitorSizes Elsewhere "windows.monitor_sizes", "Monitor Sizes", "Diagonals in inches, from left to right, such as \"27, 31.5\"; leave empty to use what the monitors say", Kind::Text("");
+        OwnFiles Elsewhere "windows.explorer", "Umbreon File Explorer", "Open folders with Umbreon's own file explorer, by its shortcut; off, Windows' Explorer opens instead", YES;
         AtStart Elsewhere "windows.start", "Start with Windows", "Start Umbreon with the session", YES;
     }
     11, "Files" {

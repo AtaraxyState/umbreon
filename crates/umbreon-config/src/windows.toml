@@ -21,6 +21,9 @@ seamless_mouse = true
 # Their diagonals in inches, from left to right: "27, 31.5". Empty, or 0 for one of them: what the monitor says.
 monitor_sizes = ""
 
+# Umbreon's own file explorer (Win+E). false: Windows' Explorer opens instead.
+explorer = true
+
 # Linux monitor -> Windows monitor: "primary", or part of the monitor's name.
 [outputs]
 "DP-3" = "primary"

@@ -666,6 +666,16 @@ fn shell(cmd: &str) -> Option<&str> {
 
 /// The Windows command for a Linux one: the whole line if `[commands]` has it, else its first word replaced.
 fn command(cmd: &str, extra: &Table) -> Option<String> {
+    let c = translated(cmd, extra)?;
+    // Our file explorer is a choice: without it, what opens it opens Windows' own, in the same folder.
+    let ours = !matches!(get(extra, "explorer"), Some(DeValue::Boolean(false)));
+    match c.strip_prefix("umbreon.exe --explorer") {
+        Some(rest) if !ours && (rest.is_empty() || rest.starts_with(' ')) => Some(format!("explorer.exe{rest}")),
+        _ => Some(c),
+    }
+}
+
+fn translated(cmd: &str, extra: &Table) -> Option<String> {
     let map = |s: &str| get(extra, "commands").and_then(|c| c.as_table()?.get(s)).and_then(|v| text(v.get_ref()));
     if let Some(c) = map(cmd) {
         return (!c.is_empty()).then(|| c.to_string());
@@ -706,7 +716,7 @@ mod tests {
         assert_eq!(flat(&with_key("", "bar", "true")).unwrap(), [("bar".into(), Flat::On(true))]);
         // The file that comes with the program takes all of them.
         let own = include_str!("windows.toml");
-        for k in ["bar", "admin", "no_titles", "seamless_mouse"] {
+        for k in ["bar", "admin", "no_titles", "seamless_mouse", "explorer"] {
             let f = with_key(own, k, "false");
             assert_eq!(flat(&f).unwrap().iter().find(|f| f.0 == k).unwrap().1, Flat::On(false), "{k}");
             assert_eq!(f.lines().filter(|l| l.trim_start().starts_with(&format!("{k} "))).count(), 1, "{k}");
@@ -788,6 +798,17 @@ mod tests {
         assert_eq!(what("Mod+O"), Some(Do::Over(None)));
         assert_eq!(c.corners, [(0, 500, Do::Over(Some(true)))]);
         assert!(find(&c, "Mod+Left").unwrap().repeat && !find(&c, "Mod+M").unwrap().repeat && !find(&c, "Mod+Return").unwrap().repeat);
+    }
+
+    #[test]
+    fn our_explorer_is_a_choice() {
+        let open = |extra: &str| find(&Config::parse(MINE, extra).unwrap(), "Mod+E").map(|b| b.what.clone());
+        assert_eq!(open(&with_key(EXTRA, "explorer", "true")), Some(Do::Spawn("umbreon.exe --explorer".into())));
+        assert_eq!(open(&with_key(EXTRA, "explorer", "false")), Some(Do::Spawn("explorer.exe".into())));
+        // A file from before this setting keeps ours; another program chosen by hand stays.
+        assert_eq!(open("[commands]\n\"dolphin\" = \"umbreon.exe --explorer\"\n"), Some(Do::Spawn("umbreon.exe --explorer".into())));
+        assert_eq!(open("explorer = false\n[commands]\n\"dolphin\" = \"files.exe\"\n"), Some(Do::Spawn("files.exe".into())));
+        assert_eq!(open("explorer = false\n[commands]\n\"dolphin\" = \"umbreon.exe --explorer C:\\\\Jeux\"\n"), Some(Do::Spawn("explorer.exe C:\\Jeux".into())));
     }
 
     #[test]
