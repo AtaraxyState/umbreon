@@ -655,7 +655,7 @@ impl Shown {
                     let i = n;
                     let (fill, alpha) = match i {
                         _ if i >= spaces.count => (free, 0.55),
-                        _ if i == spaces.shown && spaces.focused => (on, 1.0),
+                        _ if i == spaces.shown && (spaces.focused || !prefs::on(S::PillHere)) => (on, 1.0),
                         _ if u.hot == Some(id) => (u.p.hover, 1.0),
                         _ if i == spaces.shown || spaces.used >> i & 1 != 0 => (used, 1.0),
                         _ => (free, 0.55),

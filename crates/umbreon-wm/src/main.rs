@@ -44,6 +44,8 @@ mod fileops;
 #[cfg(windows)]
 mod files;
 #[cfg(windows)]
+mod glow;
+#[cfg(windows)]
 mod grab;
 #[cfg(windows)]
 mod inbox;

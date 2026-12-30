@@ -295,10 +295,22 @@ pub fn is_admin() -> bool {
     }
 }
 
+/// To call just before Windows asks for administrator rights. It asks on the main monitor and on a desktop of its own, where nobody
+/// else may move the mouse: with the monitors corner to corner, one left on another monitor could only come over by the corner.
+pub fn mouse_to_main() {
+    let m = umbreon_win::screen::read();
+    let (mons, mut p) = (&m.rect[..m.n], POINT { x: 0, y: 0 });
+    if m.n > 1 && strip_core::desk::is_clear(mons) && unsafe { GetCursorPos(&mut p) } != 0 && !mons[m.primary].has(p.x, p.y) {
+        let r = mons[m.primary];
+        unsafe { SetCursorPos(r.l + r.w() / 2, r.t + r.h() / 2) };
+    }
+}
+
 /// Starts this program again with administrator rights. False when the user says no.
 pub fn restart_as_admin() -> bool {
     let mut p = [0u16; 600];
     rt::exe(&mut p);
+    mouse_to_main();
     unsafe { ShellExecuteW(null_mut(), w!("runas"), p.as_ptr(), null(), null(), SW_SHOWNORMAL) as isize > 32 }
 }
 

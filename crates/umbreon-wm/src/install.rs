@@ -398,6 +398,7 @@ fn rights(arg: &str) -> Option<u32> {
     }
     let mut p = [0u16; 600];
     rt::exe(&mut p);
+    sys::mouse_to_main();
     Some(unsafe { ShellExecuteW(null_mut(), w!("runas"), p.as_ptr(), wide(arg).as_ptr(), null(), SW_SHOWNORMAL) as isize <= 32 } as u32)
 }
 
@@ -406,6 +407,7 @@ fn elevated(args: &str) -> Option<u32> {
     let mut p = [0u16; 600];
     rt::exe(&mut p);
     let args = wide(args);
+    sys::mouse_to_main();
     unsafe {
         let mut i = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
