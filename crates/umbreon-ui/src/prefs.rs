@@ -484,6 +484,7 @@ table! {
     12, "Workspaces" {
         PillLabels Here "widget.workspaces.show_labels", "Show Labels", "Show the numbers of the workspaces on their pills", YES;
         PillSize Here "widget.workspaces.pill_scale", "Pill Scale", "Size of the pills", Kind::Slider(0.4, 1.4, 0.05, 1.0, "");
+        PillHere Here "widget.workspaces.focused_output_only", "Highlight Focused Monitor Only", "Only highlight the active workspace on the monitor that has the focus; the others show theirs as occupied instead", NO;
         PillOn Here "widget.workspaces.focused_color", "Focused Color", "Color role of the workspace in use", Kind::Drop(COLOURS, 0);
         PillUsed Here "widget.workspaces.occupied_color", "Occupied Color", "Color role of workspaces with windows", Kind::Drop(COLOURS, 4);
         PillFree Here "widget.workspaces.empty_color", "Empty Color", "Color role of workspaces without windows", Kind::Drop(COLOURS, 4);

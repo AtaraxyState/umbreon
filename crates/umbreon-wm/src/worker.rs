@@ -2,7 +2,7 @@
 //! windows are moving.
 use crate::keys::{self, Board};
 use crate::later::Lock;
-use crate::{bar, grab, keep, settings, sys, taskbar};
+use crate::{bar, glow, grab, keep, settings, sys, taskbar};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -39,8 +39,6 @@ const TIMER_CHECK: usize = 2;
 const TIMER_F11: usize = 3;
 const TIMER_LOAD: usize = 4;
 const TIMER_TRIM: usize = 5;
-/// Some programs colour their own border once they took or lost the keyboard: ours goes back over theirs.
-const TIMER_LIGHT: usize = 6;
 
 /// A managed window, as Windows has it. Where it should be is `World`'s business.
 struct Tracked {
@@ -297,9 +295,6 @@ unsafe fn cross(h: HWND, r: Rescale) -> u32 {
     RESCALE.with(|r| r.id = 0);
     0
 }
-
-/// Until when the border of the focused window is painted again and again.
-static mut RELIT: i64 = 0;
 
 struct Settling {
     id: Id,
@@ -765,7 +760,7 @@ impl Wm {
         }
         let want = self.world.focus();
         if f.is_null() || f == self.me || f as Id == want {
-            return self.light();
+            return self.relight();
         }
         if want != 0 && self.gone(want) {
             return self.drop_window(want);
@@ -787,7 +782,7 @@ impl Wm {
         } else {
             self.consider(f, None);
         }
-        self.light();
+        self.relight();
     }
 
     // ---- the mouse ----
@@ -1787,29 +1782,21 @@ impl Wm {
 
     /// Colours the focused window's border. Windows draws it, so it costs nothing.
     fn light(&mut self) {
-        let f = self.world.focus();
-        if f == self.lit {
-            return;
-        }
-        (self.dimmed, self.lit) = (self.lit, f);
-        self.paint();
-        // Windows Terminal, for one, sets its border again as it takes the keyboard, after us: within 15 ms, seen on film. Ours goes
-        // back at once and not a quarter of a second later, which showed as a blink. The same colour again changes nothing.
-        unsafe {
-            RELIT = micros() + 250_000;
-            SetTimer(self.me, TIMER_LIGHT, 10, None);
+        if self.world.focus() != self.lit {
+            self.relight();
         }
     }
 
-    fn paint(&self) {
-        let paint = |id: Id, rgb: u32| {
-            let c = (rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16 & 0xFF;
-            unsafe { DwmSetWindowAttribute(hwnd(id), DWMWA_BORDER_COLOR as u32, (&raw const c).cast(), 4) };
-        };
-        if self.dimmed != self.lit {
-            paint(self.dimmed, self.cfg.unfocused);
+    /// The same even if that window had it already: it may have lost its border since, by a click on the bare desktop for instance,
+    /// which takes the keyboard but leaves the window in use.
+    fn relight(&mut self) {
+        let f = self.world.focus();
+        if f != self.lit {
+            (self.dimmed, self.lit) = (self.lit, f);
         }
-        paint(self.lit, self.cfg.focused);
+        let dimmed = if self.dimmed == self.lit { 0 } else { self.dimmed };
+        let stubborn = [self.lit, dimmed].iter().any(|&w| w != 0 && class_of(hwnd(w)) == "CASCADIA_HOSTING_WINDOW_CLASS");
+        glow::set((self.lit, self.cfg.focused), (dimmed, self.cfg.unfocused), stubborn);
     }
 
     // ---- loop ----
@@ -1851,12 +1838,6 @@ impl Wm {
                         umbreon_win::rt::trim();
                     }
                     TIMER_TRIM => umbreon_win::rt::trim(),
-                    TIMER_LIGHT => {
-                        self.paint();
-                        if micros() < unsafe { RELIT } {
-                            unsafe { SetTimer(self.me, TIMER_LIGHT, 10, None) };
-                        }
-                    }
                     _ => self.check(),
                 }
             }
