@@ -1,0 +1,12 @@
+# Raccourcis LinuxAudit (voir docs/raccourcis.md). Généré par 20-umbriel-setup.sh.
+[keybinds]
+"Mod+A" = { action = "spawn /home/rain/.local/bin/agent-prompt", repeat = false }
+"Mod+Shift+A" = { action = "spawn /home/rain/.local/bin/agent-voice", repeat = false }
+"Mod+Alt+A" = { action = "spawn /home/rain/.local/bin/agent-screen", repeat = false }
+"Mod+G" = { action = "spawn /home/rain/.local/bin/game-mode-toggle", repeat = false }
+"Mod+Shift+D" = { action = "spawn kitty -e lazydocker", repeat = false }
+"Mod+Shift+S" = { action = "spawn noctalia msg screenshot-region", repeat = false }
+"Mod+E" = { action = "spawn dolphin", repeat = false }
+"Mod+V" = { action = "spawn noctalia msg panel-toggle clipboard", repeat = false }
+"Mod+N" = { action = "spawn /home/rain/.local/bin/vpn-switch", repeat = false }
+"Ctrl+Shift+Escape" = { action = "spawn kitty -e btop", repeat = false }

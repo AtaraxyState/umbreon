@@ -1,0 +1,11 @@
+[package]
+name = "strip-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Window strip geometry with no operating system calls, so it can be tested anywhere"
+
+[features]
+default = ["world"]
+# Needs an allocator.
+world = []

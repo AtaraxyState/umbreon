@@ -1,0 +1,41 @@
+# What only makes sense on Windows. Umbriel's config.toml stays untouched next to this file.
+
+# Start with administrator rights (Windows asks once). Without them, an administrator window in front, such as the
+# Task Manager, stops the mouse at the edge and all shortcuts. Programs started by shortcuts never get these rights.
+admin = true
+
+# Umbreon's bar at the top instead of Windows' taskbar. false brings the taskbar back.
+bar = true
+
+# Programs Umbreon never moves.
+ignore = []
+
+# Umbriel has no title bars: the ones Windows draws are taken away, those a program draws itself stay. false brings them back,
+# keep_titles for some programs only: keep_titles = ["regedit.exe"]
+no_titles = true
+keep_titles = []
+
+# The mouse crosses from one monitor to the next in a straight line, by their real sizes: they are taken to stand level at the bottom.
+# false: at the same relative height, whatever their sizes.
+seamless_mouse = true
+# Their diagonals in inches, from left to right: "27, 31.5". Empty, or 0 for one of them: what the monitor says.
+monitor_sizes = ""
+
+# Linux monitor -> Windows monitor: "primary", or part of the monitor's name.
+[outputs]
+"DP-3" = "primary"
+"HDMI-A-1" = "S2721DS"
+
+# Linux command -> Windows command. The whole line first, else its first word. "" leaves the keys to Windows.
+[commands]
+"kitty" = "wt.exe"
+"dolphin" = "umbreon.exe --explorer"
+"kitty -e btop" = ""
+"kitty -e lazydocker" = ""
+
+# Linux app id -> Windows program, for window rules.
+[apps]
+"com-ankamagames-wakfu-client-WakfuClient" = "wakfu.exe"
+
+# Extra shortcuts, same syntax as config.toml. They win over it; "unbind" removes one.
+[keybinds]

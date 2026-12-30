@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = ["crates/strip-core", "crates/umbreon-config", "crates/umbreon-ui", "crates/umbreon-win", "crates/umbreon-wm", "spikes/edge-test"]
+default-members = ["crates/strip-core", "crates/umbreon-config", "crates/umbreon-ui"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev]
+panic = "abort"
+
+# The tests compare many pictures.
+[profile.test]
+opt-level = 1
+
+# Draws into memory, pixel by pixel: nearly twice as fast for 200 KB more. The rest gains nothing from it.
+[profile.release.package.umbreon-ui]
+opt-level = 3

@@ -1,0 +1,10 @@
+[package]
+name = "umbreon-ui"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Noctalia's look, drawn in memory. Knows nothing of Windows, so it can be compared with the original on Linux"
+
+[dependencies]
+strip-core = { path = "../strip-core" }
+libm = "0.2"

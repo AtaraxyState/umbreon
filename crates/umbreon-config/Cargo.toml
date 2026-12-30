@@ -1,0 +1,10 @@
+[package]
+name = "umbreon-config"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Reads Umbriel's config.toml, plus the few Windows-only settings next to it"
+
+[dependencies]
+strip-core = { path = "../strip-core" }
+toml = { version = "0.9", default-features = false, features = ["parse"] }

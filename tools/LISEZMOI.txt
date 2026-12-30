@@ -1,0 +1,156 @@
+UMBREON
+Ton bureau Linux (Umbriel + Noctalia) sur Windows. S'appelait Oberon avant.
+
+
+ESSAYER, SANS INSTALLER
+  Double-clique sur umbreon.exe. Rien n'est installé et rien ne démarre avec Windows.
+  C'est ce que je conseille pour l'instant, à cause de l'antivirus (juste en dessous).
+  Si Oberon tourne encore, Umbreon le ferme et reprend ses réglages.
+
+
+INSTALLER
+  Attention : Microsoft Defender peut prendre l'installation pour un virus et supprimer le
+  programme (il l'a fait sur la machine d'essai, sous le nom Behavior:Win32/Persistence.A!ml).
+  La cause probable : un programme sans signature qui démarre avec la session en
+  administrateur. L'installation sans droits administrateur évite cette partie, mais rien ne
+  garantit que Defender l'accepte.
+  Si cela arrive, l'historique de protection de Sécurité Windows le montre. À toi de choisir
+  de l'autoriser ou non ; sans installer, Defender n'a rien dit.
+
+  1. Copie ce dossier n'importe où sur Windows.
+  2. Double-clique sur Installer.bat et choisis :
+     Oui   avec les droits administrateur. Windows demande une fois l'autorisation. La souris
+           et les raccourcis marchent aussi quand une fenêtre administrateur est devant, comme
+           le Gestionnaire des tâches. Va dans C:\Program Files\Umbreon.
+     Non   pour ton compte seulement, sans droits administrateur. Devant une fenêtre
+           administrateur, les raccourcis ne répondent plus et la souris reste sur son écran.
+           La recherche /file et le choix du DNS ne marchent pas.
+           Va dans %LOCALAPPDATA%\Programs\Umbreon.
+  Umbreon démarre, puis démarrera tout seul à chaque ouverture de session, sans poser de
+  question. Tu peux ensuite effacer ce dossier.
+
+  Changer de choix : relance Installer.bat depuis ce dossier. L'autre installation est retirée
+  et tes réglages restent. Sans poser la question : umbreon.exe --install admin, ou
+  umbreon.exe --install user.
+  Sans droits administrateur, laisse « Administrator Rights » éteint dans les réglages : sinon
+  Windows demande l'autorisation à chaque démarrage.
+
+  Tes fonds d'écran Linux (dossier fonds) sont copiés dans ton dossier Images, sans rien
+  remplacer, avec tes favoris. Le fond affiché ne change pas : tu le choisis dans la barre.
+
+  Mettre à jour : refais la même chose avec le nouveau dossier. Tes réglages restent.
+  Désinstaller : Paramètres de Windows > Applications > Applications installées > Umbreon.
+
+
+QUITTER
+  Win+Échap, puis Entrée. Les fenêtres, les écrans et la barre des tâches reviennent
+  comme avant.
+  Évite de le fermer avec le Gestionnaire des tâches. Si c'est fait et que la barre des
+  tâches ou la souris restent bizarres : relance umbreon.exe, puis quitte avec Win+Échap.
+
+
+JEUX ET PLEIN ÉCRAN
+  Un jeu en plein écran est une colonne comme une autre : la barre se cache sur son écran,
+  Win+Gauche et Win+Droite en sortent et y reviennent, Win+1 à 9 aussi.
+  Si un anti-triche se plaint, quitte Umbreon avant de jouer.
+
+
+RACCOURCIS
+  Les tiens, lus dans tes fichiers Umbriel. Win+F2 affiche la liste complète ; elle
+  s'ouvre aussi au démarrage. Pour ne plus la voir au démarrage : show_cheatsheet = false
+  sous [general], dans config.toml.
+
+  Ce qui change par rapport à Linux :
+  Win+L            verrouille le PC. Windows ne laisse personne changer ça.
+                   Pour aller à droite : Win+Droite.
+  Win+Entrée       Terminal de Windows
+  Win+E            Explorateur
+  Win+S, Win+G     gardent leur rôle Windows (recherche, Game Bar)
+  Ctrl+Maj+Échap   Gestionnaire des tâches
+
+  Win+D, Win+M et Win+Tab de Windows sont bloqués : ils mettaient les fenêtres en désordre.
+
+
+SOURIS
+  Win+clic gauche  déplacer une fenêtre. Une forme bleue montre où elle va se poser :
+                   dans une colonne, entre deux, ou sur l'autre écran. Au bord de l'écran,
+                   la bande défile.
+  Win+clic droit   la redimensionner par le bord ou le coin le plus proche.
+  Win+molette      fenêtre de gauche ou de droite.  Avec Ctrl en plus : zoom.
+  Sur la barre     clic droit, clic du milieu et molette marchent comme dans Noctalia : la
+                   molette sur le son règle le volume, par exemple.
+
+
+LANCEUR (Win seul)
+  Tape un nom de programme, un calcul, ou une de ces commandes :
+  /win fenêtres    /pan panneaux    /wall fonds d'écran    /emo emojis    /calc calcul
+  /session arrêt   /dns choix du DNS    /vpn tunnels    /ai agent    /file fichiers
+
+  /file cherche dans tous les disques par nom, avec ou sans accents, plusieurs mots
+  possibles, un nom de dossier compris : /file factures mars. Entrée ouvre, Ctrl+Entrée
+  montre dans le dossier, Maj+Entrée ou clic droit pour le menu. La liste se fait une fois
+  (quelques secondes), puis suit les changements. Les dossiers des autres comptes n'y sont
+  pas. Disques NTFS seulement : pas les clés USB en FAT ou exFAT.
+  La recherche de l'Explorateur reste celle de Windows.
+
+  Agent (Win+A) : Claude Code, à installer d'abord sur Windows. Win+Alt+A : l'agent avec
+  une image d'une partie de l'écran.
+  VPN (Win+N) : tunnels WireGuard, avec le programme WireGuard pour Windows installé.
+
+
+CAPTURES
+  Win+Maj+S        une partie de l'écran. L'image est copiée et enregistrée ; le bouton
+                   Annotate de la notification ouvre l'éditeur (flèches, texte, flou...).
+  Pipette          aucune touche au départ. Pour lui en donner une, dans windows.toml :
+                     [keybinds]
+                     "Mod+Shift+C" = "spawn noctalia msg color-pick"
+
+
+THÈME ET FOND D'ÉCRAN
+  Icône image de la barre. Les couleurs viennent d'une palette, ou de l'image avec
+  l'onglet Wallpaper.
+  Commandes à mettre sur une touche, comme pour la pipette :
+    wallpaper-next   wallpaper-previous   wallpaper-random   theme-mode-toggle
+  Tes scripts peuvent aussi les envoyer, comme sous Linux :
+    "C:\Program Files\Umbreon\umbreon.exe" --do "noctalia msg wallpaper-next"
+  (ou "%LOCALAPPDATA%\Programs\Umbreon\umbreon.exe", installé sans droits administrateur)
+
+
+RÉGLAGES
+  La fenêtre de réglages de Noctalia : la roue dentée (centre de contrôle, lanceur), ou un
+  clic du milieu sur une icône de la barre. Tout s'applique tout de suite. La section
+  Umbreon a ce qui est propre à Windows : barre, barres de titre, démarrage avec la session.
+
+  Les fichiers. Une fois installé : tape %APPDATA%\umbreon dans la barre d'adresse de l'Explorateur.
+  Sans installer : dans ce dossier.
+    config.toml        copie de ton fichier Umbriel, avec linuxaudit.toml et outputs.toml
+    windows.toml       ce qui est propre à Windows : programmes, écrans, touches en plus
+    noctalia.toml      ce qui est choisi dans la fenêtre de réglages
+  Umbreon les relit dès que tu enregistres. S'il y a une erreur, un bandeau le dit et les
+  anciens réglages restent.
+
+
+EN CAS DE SOUCI
+  Le journal : umbreon.log, à côté du programme (C:\Program Files\Umbreon, ou
+  %LOCALAPPDATA%\Programs\Umbreon sans droits administrateur). Il contient des heures, des
+  noms de programmes et la fluidité, jamais les titres des fenêtres. Les cinq précédents sont
+  gardés.
+
+  Si plus rien ne répond : Ctrl+Maj+Échap, termine les umbreon.exe, puis ferme et rouvre
+  la session, ou relance umbreon.exe et quitte-le avec Win+Échap. La disposition des écrans
+  n'est jamais enregistrée et la barre des tâches revient.
+
+
+PAS PAREIL QUE SUR LINUX
+  L'écran de verrouillage reste celui de Windows. Pas de flou derrière les fenêtres des
+  autres programmes. Les panneaux MediaServer et LLM ne sont pas repris : leurs services
+  tournent sous Linux.
+  Les barres de titre que Windows dessine sont enlevées, il en reste un mince bord en haut.
+  Les programmes qui dessinent la leur la gardent. Si l'un d'eux le supporte mal :
+  keep_titles = ["programme.exe"] dans windows.toml, ou Hide Title Bars dans les réglages.
+
+  Le lanceur convertit aussi les monnaies (10 usd to eur) : il lit pour cela les cours du
+  jour sur le site de la Banque centrale européenne quand tu l'ouvres.
+
+
+Licences des projets utilisés : LICENCES.txt

@@ -1,0 +1,20 @@
+[package]
+name = "umbreon-win"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "What Umbreon's programs share on Windows: no C runtime, monitors, mouse doors, window list"
+
+[target.'cfg(windows)'.dependencies]
+strip-core = { path = "../strip-core", default-features = false }
+windows-sys = { version = "0.61.2", default-features = false, features = [
+  "Win32_Devices_Display", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security",
+  "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Environment", "Win32_System_IO",
+  "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Performance", "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging",
+] }
+
+[features]
+# A heap, for programs that use `alloc`.
+heap = []
