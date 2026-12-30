@@ -40,7 +40,7 @@ fn ask(host: &str, path: &str, unpack: bool) -> Option<Vec<u8>> {
         let c = Held(connect(s.0, sys::wide(host).as_ptr(), 443, 0), close);
         let r = Held(request(c.0, windows_sys::w!("GET"), sys::wide(path).as_ptr(), null(), null(), null(), SECURE), close);
         if r.0.is_null() {
-            note!("{host} : connexion impossible ({})\r\n", windows_sys::Win32::Foundation::GetLastError());
+            note!("{host}: could not connect ({})\r\n", windows_sys::Win32::Foundation::GetLastError());
             return None;
         }
         let all = 3u32;
@@ -48,13 +48,13 @@ fn ask(host: &str, path: &str, unpack: bool) -> Option<Vec<u8>> {
             set(r.0, UNPACK, (&raw const all).cast(), 4);
         }
         if send(r.0, null(), 0, null(), 0, 0, 0) == 0 || receive(r.0, null_mut()) == 0 {
-            note!("{host} ne répond pas : {}\r\n", windows_sys::Win32::Foundation::GetLastError());
+            note!("{host} does not answer: {}\r\n", windows_sys::Win32::Foundation::GetLastError());
             return None;
         }
         let (mut status, mut n) = (0u32, 4u32);
         headers(r.0, STATUS, null(), (&raw mut status).cast(), &mut n, null_mut());
         if status != 200 {
-            note!("{host}{path} : réponse {status}\r\n");
+            note!("{host}{path}: answer {status}\r\n");
             return None;
         }
         let mut out: Vec<u8> = Vec::new();
@@ -66,7 +66,7 @@ fn ask(host: &str, path: &str, unpack: bool) -> Option<Vec<u8>> {
             out.resize(at + 65536, 0);
             let mut n = 0;
             if read(r.0, out[at..].as_mut_ptr().cast(), 65536, &mut n) == 0 {
-                note!("{host} : lecture coupée ({})\r\n", windows_sys::Win32::Foundation::GetLastError());
+                note!("{host}: cut short ({})\r\n", windows_sys::Win32::Foundation::GetLastError());
                 return None;
             }
             out.truncate(at + n as usize);

@@ -91,7 +91,7 @@ unsafe fn whole(b: &[u8]) {
             let (at, long) = if louder.is_empty() { (data.as_ptr(), data.len()) } else { (louder.as_ptr().cast(), louder.len() * 2) };
             let e = open(&mut w, WAVE_MAPPER, &f, ended as usize, 0, CALLBACK_EVENT);
             if e != 0 {
-                note!("son : pas de sortie, code {e}\r\n");
+                note!("sound: no output, code {e}\r\n");
             } else {
                 let mut h = WAVEHDR { lpData: at as _, dwBufferLength: long as u32, ..zeroed() };
                 let size = size_of::<WAVEHDR>() as u32;

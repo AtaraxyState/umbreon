@@ -28,7 +28,7 @@ pub fn read(loud: bool) -> Result<Config, String> {
         for i in umbreon_config::includes(&text) {
             match sys::config(&i) {
                 Some(t) if depth < 8 && files.iter().all(|f| f.0 != i) => gather(&i, t, depth + 1, files, loud),
-                None if loud => note!("réglages : {i}, inclus par {name}, est introuvable\r\n"),
+                None if loud => note!("settings: {i}, included by {name}, is not there\r\n"),
                 _ => {}
             }
         }

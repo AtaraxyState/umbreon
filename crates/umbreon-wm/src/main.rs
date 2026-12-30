@@ -151,7 +151,7 @@ mod guard {
         }
         /// After it ended with `code`. False when it is no use trying again.
         fn again(&mut self, code: u32) -> bool {
-            note!("garde : {} s'est arrêté, code {code:#x}\r\n", self.arg);
+            note!("guard: {} stopped, code {code:#x}\r\n", self.arg);
             unsafe { CloseHandle(self.p) };
             self.quick = if clock::micros() - self.since < 20_000_000 { self.quick + 1 } else { 1 };
             (self.p, self.since) = (core::ptr::null_mut(), clock::micros());
@@ -173,8 +173,8 @@ mod guard {
             let m = one();
             // Refused: the one running has administrator rights and we do not.
             if m.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
-                let text = sys::either("Umbreon tourne déjà. Win+Échap pour le quitter.", "Umbreon is running already. Win+Esc to leave it.");
-                MessageBoxW(core::ptr::null_mut(), sys::wide(text).as_ptr(), w!("Umbreon"), MB_OK);
+                let text = w!("Umbreon is running already. Win+Esc to leave it.");
+                MessageBoxW(core::ptr::null_mut(), text, w!("Umbreon"), MB_OK);
                 return 1;
             }
             if wish && !admin {
@@ -188,7 +188,7 @@ mod guard {
         sys::keep_logs();
         rt::log_to(sys::log().as_ptr(), false);
         if !admin {
-            note!("sans droits d'administrateur : une fenêtre administrateur devant bloquera la souris et les raccourcis\r\n");
+            note!("no administrator rights: an administrator window in front will stop the mouse and the shortcuts\r\n");
         }
         sys::wait_for_shell();
         unsafe {
@@ -219,7 +219,7 @@ mod guard {
                 // Windows is closing: programs save where their windows are, so they must be back before that.
                 WAIT_OBJECT_0 => {
                     put_back(true);
-                    note!("garde : Windows se ferme, écrans et fenêtres remis en place\r\n");
+                    note!("guard: Windows is closing, monitors and windows put back\r\n");
                     unsafe { SetEvent(ended) };
                     return 0;
                 }
@@ -242,7 +242,7 @@ mod guard {
                         b.p = rt::spawn(b.arg, 0);
                     } else {
                         // Better Windows' taskbar than none.
-                        note!("garde : la barre ne tient pas, celle de Windows revient\r\n");
+                        note!("guard: the bar keeps failing, Windows' taskbar is back\r\n");
                         unsafe {
                             if HID {
                                 taskbar::by_itself(Some(false));
@@ -263,10 +263,10 @@ mod guard {
             }
         }
         put_back(true);
-        note!("garde : écrans et fenêtres remis en place\r\n");
+        note!("guard: monitors and windows put back\r\n");
         if code != 0 {
-            let text = sys::either("Umbreon s'est arrêté après plusieurs erreurs. Le détail est dans umbreon.log.", "Umbreon stopped after several errors. umbreon.log says more.");
-            unsafe { MessageBoxW(core::ptr::null_mut(), sys::wide(text).as_ptr(), w!("Umbreon"), MB_OK) };
+            let text = w!("Umbreon stopped after several errors. umbreon.log says more.");
+            unsafe { MessageBoxW(core::ptr::null_mut(), text, w!("Umbreon"), MB_OK) };
         }
         code
     }
@@ -286,7 +286,7 @@ mod guard {
 
     /// Called by the worker when the guard was ended and nobody else is left to do this.
     pub fn relieve() {
-        note!("le garde a été arrêté : tout est remis en place sans lui\r\n");
+        note!("the guard was ended: everything is put back without it\r\n");
         unsafe {
             PostMessageW(FindWindowW(bar::CLASS, core::ptr::null()), WM_CLOSE, 0, 0);
             Sleep(300);

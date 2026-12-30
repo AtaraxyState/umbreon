@@ -234,7 +234,7 @@ fn gone() {
     unsafe {
         if let Some(s) = (*(&raw mut STATE)).take() {
             UnhookWinEvent(s.names);
-            note!("vue d'ensemble : {} images, la plus longue à faire {} ms\r\n", s.pictures, s.longest / 1000);
+            note!("overview: {} pictures, the longest took {} ms\r\n", s.pictures, s.longest / 1000);
             for p in s.panes {
                 p.shown.iter().for_each(|t| _ = DwmUnregisterThumbnail(t.0));
                 DestroyWindow(p.h);

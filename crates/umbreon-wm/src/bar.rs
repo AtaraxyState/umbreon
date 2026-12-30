@@ -638,7 +638,7 @@ fn levels(look: bool) {
         move |v| unsafe {
             if *(&raw const LEVELS) != v {
                 if look {
-                    v.iter().for_each(|l| note!("batterie : {} {} %{}\r\n", l.name, l.percent, if l.charging { ", en charge" } else { "" }));
+                    v.iter().for_each(|l| note!("battery: {} {} %{}\r\n", l.name, l.percent, if l.charging { ", charging" } else { "" }));
                 }
                 LEVELS = v;
                 shown().battery = battery();
@@ -1139,7 +1139,7 @@ pub fn main() -> u32 {
                 panel::frame();
             }
         }
-        note!("barre fermée, icônes : {}\r\n", tray::names());
+        note!("bar closed, icons: {}\r\n", tray::names());
     }
     0
 }

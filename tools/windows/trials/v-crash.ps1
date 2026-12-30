@@ -5,4 +5,4 @@ $w = Get-CimInstance Win32_Process -Filter "name='umbreon.exe'" | Where-Object C
 $t = [Diagnostics.Stopwatch]::StartNew(); Stop-Process -Id $w.ProcessId -Force; $last = ''
 while ($t.ElapsedMilliseconds -lt 4000) { $s = ([W]::Screens() | Where-Object { $_ -match '2560x1440' }).Split('|')[3]; if ($s -ne $last) { "{0,5} ms {1}" -f $t.ElapsedMilliseconds, $s; $last = $s }; Start-Sleep -Milliseconds 15 }
 $n = Get-CimInstance Win32_Process -Filter "name='umbreon.exe'" | Where-Object CommandLine -Match 'worker'; "new worker $($n.ProcessId)"
-[void](Send-Umbreon 'dump'); Start-Sleep -Milliseconds 400; "wrong: $(@(Get-Content "$d\umbreon-state.txt" | Select-String 'WRONG').Count)"; Get-Content "$d\umbreon.log" -Encoding utf8 | Select-String 'garde'
+[void](Send-Umbreon 'dump'); Start-Sleep -Milliseconds 400; "wrong: $(@(Get-Content "$d\umbreon-state.txt" | Select-String 'WRONG').Count)"; Get-Content "$d\umbreon.log" -Encoding utf8 | Select-String 'guard'

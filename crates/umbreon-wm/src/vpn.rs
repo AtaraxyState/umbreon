@@ -12,7 +12,7 @@ use windows_sys::Win32::System::Threading::Sleep;
 
 pub fn switch(out: usize) {
     later::run(wifi::vpns, move |all| match all.as_slice() {
-        [] => inbox::own("VPN", "Aucun profil VPN", icons::SHIELD_LOCK, &[], None, |_| {}),
+        [] => inbox::own("VPN", "No VPN profile", icons::SHIELD_LOCK, &[], None, |_| {}),
         [(name, on)] => set(name.clone(), !on),
         _ => panel::command(&format!("{out} panel-open launcher /vpn")),
     });
@@ -44,10 +44,10 @@ pub fn set(name: String, on: bool) {
             }
         },
         move |d| match d {
-            Done::Off => inbox::own("VPN coupé", &name, icons::SHIELD_LOCK, &[], None, |_| {}),
-            Done::On => inbox::own("VPN connecté", &name, icons::SHIELD_LOCK, &[], None, |_| {}),
-            Done::Mute => inbox::own_urgent("VPN allumé, mais le serveur ne répond pas", &name),
-            Done::Failed => inbox::own_urgent("VPN : échec", &name),
+            Done::Off => inbox::own("VPN disconnected", &name, icons::SHIELD_LOCK, &[], None, |_| {}),
+            Done::On => inbox::own("VPN connected", &name, icons::SHIELD_LOCK, &[], None, |_| {}),
+            Done::Mute => inbox::own_urgent("VPN on, but the server does not answer", &name),
+            Done::Failed => inbox::own_urgent("VPN failed", &name),
         },
     );
 }

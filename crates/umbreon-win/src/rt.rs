@@ -92,7 +92,7 @@ extern "C" fn __CxxFrameHandler3() -> i32 {
 
 #[panic_handler]
 fn panic(p: &core::panic::PanicInfo) -> ! {
-    say!("\r\nERREUR : {p}\r\n");
+    say!("\r\nERROR: {p}\r\n");
     unsafe { ExitProcess(101) }
 }
 

@@ -101,7 +101,7 @@ unsafe extern "system" fn run(_: *mut core::ffi::c_void) -> u32 {
     unsafe {
         let h = SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), GetModuleHandleW(null()), 0);
         if h.is_null() {
-            note!("clavier : Windows a refusé le crochet, code {}\r\n", GetLastError());
+            note!("keyboard: Windows refused the hook, code {}\r\n", GetLastError());
         }
         let mut m: MSG = zeroed();
         PeekMessageW(&mut m, null_mut(), WM_USER, WM_USER, PM_NOREMOVE);
@@ -165,7 +165,7 @@ unsafe fn lights(ears: &mut HWND) {
         }
         let d = RAWINPUTDEVICE { usUsagePage: CONSUMER, usUsage: 1, dwFlags: if wanted { RIDEV_INPUTSINK } else { RIDEV_REMOVE }, hwndTarget: if wanted { *ears } else { null_mut() } };
         if RegisterRawInputDevices(&d, 1, size_of::<RAWINPUTDEVICE>() as u32) == 0 {
-            note!("clavier : touches de luminosité indisponibles, code {}\r\n", GetLastError());
+            note!("keyboard: no brightness keys, code {}\r\n", GetLastError());
         }
         if !wanted {
             DestroyWindow(*ears);

@@ -30,5 +30,5 @@ for f in stars:
     if name in there:
         palette = f.get({"community": "community_palette", "builtin": "builtin_palette", "wallpaper": "wallpaper_scheme"}.get(source, ""), "")
         lines.append(f"star %IMAGES%\\{name}\t{f.get('theme_mode', '')}\t{source}\t{palette}")
-(out / "choix.txt").write_text("\n".join(lines) + "\n")
+(out / "choices.txt").write_text("\n".join(lines) + "\n")
 print(len(there), "wallpapers,", len(stars), "favourites")

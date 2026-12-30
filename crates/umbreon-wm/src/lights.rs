@@ -185,7 +185,7 @@ pub fn step(out: usize, by: f32) {
         move || ask(m as HMONITOR),
         move |light| {
             let (made, by) = unsafe { (&mut *(&raw mut MADE), (*(&raw mut MORE)).take().unwrap_or(0.0)) };
-            let Some(light) = light else { return note!("luminosité : cet écran ne se règle pas par son câble\r\n") };
+            let Some(light) = light else { return note!("brightness: this monitor cannot be set through its cable\r\n") };
             let light = whole(light + by);
             *made = Some(Made { at, light, when: micros() });
             set(n, light);

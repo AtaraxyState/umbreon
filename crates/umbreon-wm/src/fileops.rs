@@ -147,7 +147,7 @@ fn run(h: HWND, job: Job) {
             if let Err(e) = perform(WHWND(h as _), job) {
                 // Cancelled by the user: nothing to say.
                 if e.code().0 as u32 != 0x8007_04C7 {
-                    note!("fichiers : l'opération a échoué ({:#x})\r\n", e.code().0);
+                    note!("files: the operation failed ({:#x})\r\n", e.code().0);
                 }
             }
             if ok {
@@ -253,13 +253,13 @@ pub fn drag(h: HWND, all: &[String]) {
                 if let Err(e) = r {
                     // DRAGDROP_S_CANCEL and DROP are not failures.
                     if e.code().0 < 0 {
-                        note!("explorateur : glisser impossible ({:#x})\r\n", e.code().0);
+                        note!("explorer: could not drag ({:#x})\r\n", e.code().0);
                     }
                 }
                 free(pidls);
             }
             Ok(None) => {}
-            Err(e) => note!("explorateur : glisser impossible ({:#x})\r\n", e.code().0),
+            Err(e) => note!("explorer: could not drag ({:#x})\r\n", e.code().0),
         }
     }
 }
@@ -325,7 +325,7 @@ pub fn menu(h: HWND, all: &[String], dir: &str, x: i32, y: i32, more: bool) -> C
     match unsafe { show(WHWND(h as _), all, dir, x, y, more) } {
         Ok(c) => c,
         Err(e) => {
-            note!("explorateur : pas de menu ({:#x})\r\n", e.code().0);
+            note!("explorer: no menu ({:#x})\r\n", e.code().0);
             Chosen::Nothing
         }
     }
@@ -380,7 +380,7 @@ unsafe fn show(h: WHWND, all: &[String], dir: &str, x: i32, y: i32, more: bool) 
                 };
                 if let Err(e) = menu.InvokeCommand((&raw const info).cast()) {
                     if e.code().0 as u32 != 0x8007_04C7 {
-                        note!("explorateur : commande du menu refusée ({:#x})\r\n", e.code().0);
+                        note!("explorer: menu command refused ({:#x})\r\n", e.code().0);
                     }
                 }
             }

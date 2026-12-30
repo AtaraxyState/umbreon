@@ -48,7 +48,7 @@ fn protect(data: &[u8], lock: bool) -> Option<Vec<u8>> {
     unsafe {
         let (from, mut to) = (Blob(data.len() as u32, data.as_ptr().cast_mut()), Blob(0, null_mut()));
         if f(&from, null(), null(), null(), null(), NO_WINDOW, &mut to) == 0 {
-            note!("clé illisible : {}\r\n", windows_sys::Win32::Foundation::GetLastError());
+            note!("unreadable key: {}\r\n", windows_sys::Win32::Foundation::GetLastError());
             return None;
         }
         let v = core::slice::from_raw_parts(to.1, to.0 as usize).to_vec();
@@ -113,7 +113,7 @@ fn run(name: &str, nonce: &[u8], tag: &mut [u8], from: &[u8], lock: bool) -> Opt
         let r = work(k, from.as_ptr(), from.len() as u32, &m, null_mut(), 0, out.as_mut_ptr(), from.len() as u32, &mut n, 0);
         end(k);
         if r != 0 || n as usize != from.len() {
-            note!("{name} : chiffrement impossible, {r:#x}\r\n");
+            note!("{name}: could not encrypt, {r:#x}\r\n");
             return None;
         }
         out.set_len(n as usize);

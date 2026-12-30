@@ -33,7 +33,7 @@ pub fn read() -> bool {
         return false;
     }
     let Some(all) = umbreon_config::flat(&text) else {
-        note!("{FILE} illisible, les réglages en cours restent\r\n");
+        note!("{FILE} is unreadable, the present settings stay\r\n");
         return false;
     };
     *known = Some(text);

@@ -175,7 +175,7 @@ fn sky(i: &mut Info) {
                 match r {
                     Ok(s) => (a.sky, a.said) = (Some(s), String::new()),
                     Err(e) => {
-                        note!("météo : {e}\r\n");
+                        note!("weather: {e}\r\n");
                         (a.sky, a.said) = (None, e);
                     }
                 }

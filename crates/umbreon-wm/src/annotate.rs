@@ -124,7 +124,7 @@ pub fn begin(p: Picture, front: isize) {
         panel::raise(h);
         panel::keyboard(h);
     }
-    note!("annotation : image de {} x {}, ouverte en {} ms\r\n", size.0, size.1, (micros() - start) / 1000);
+    note!("annotation: picture of {} x {}, opened in {} ms\r\n", size.0, size.1, (micros() - start) / 1000);
 }
 
 pub fn frame(fonts: &mut Fonts, look: &Palette) {
@@ -153,7 +153,7 @@ fn close(next: bool) -> Option<State> {
         sys::send("bar-done");
     }
     let (n, all, most) = s.count;
-    note!("annotation : {n} dessins, {} us en moyenne, {} us au plus\r\n", all / n.max(1) as i64, most);
+    note!("annotation: drawn {n} times, {} us on average, {} us at most\r\n", all / n.max(1) as i64, most);
     Some(s)
 }
 

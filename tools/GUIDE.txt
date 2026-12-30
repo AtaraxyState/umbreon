@@ -1,0 +1,120 @@
+UMBREON
+A scrolling window manager, a bar and panels for Windows 11.
+https://github.com/AtaraxyState/umbreon
+
+
+INSTALL
+  umbreon-setup.exe asks one question:
+    With administrator rights   Windows asks once. Shortcuts and the mouse also work when an
+                                administrator window, such as the Task Manager, is in front.
+                                Goes to C:\Program Files\Umbreon.
+    For this account only       No administrator rights. In front of an administrator window,
+                                shortcuts do not answer and the mouse stays on its monitor. The
+                                /file search and the choice of DNS do not work.
+                                Goes to %LOCALAPPDATA%\Programs\Umbreon.
+  Umbreon starts, and from then on with each session.
+
+  Update, or change your choice: run a newer umbreon-setup.exe. Your settings stay.
+  Uninstall: Windows' Settings > Apps > Installed apps > Umbreon.
+  Without installing: umbreon.exe runs from any folder, and nothing starts with Windows.
+
+  The program is not signed. Windows may warn, and Microsoft Defender has once taken an
+  installed copy for a virus and removed it (Behavior:Win32/Persistence.A!ml). The likely
+  cause: an unsigned program that starts with the session as administrator. Windows
+  Security's protection history shows it if that happens; allowing it or not is up to you.
+
+
+LEAVE
+  Win+Esc, then Enter. Windows, monitors and the taskbar go back to how they were.
+  Avoid ending it with the Task Manager. If that was done and the taskbar or the mouse stay
+  odd: start umbreon.exe again, then leave with Win+Esc.
+
+
+GAMES AND FULL SCREEN
+  A full-screen game is a column like any other: the bar hides on its monitor, Win+Left and
+  Win+Right leave it and come back, and so do Win+1 to 9.
+  If an anti-cheat complains, leave Umbreon before playing.
+
+
+SHORTCUTS
+  Win+F2 shows all of them; the list also opens at the start. To stop that: show_cheatsheet =
+  false under [general], in config.toml.
+
+  Win              launcher               Win+Left / Right   the window beside
+  Win+Enter        Terminal               Win+Shift+arrows   move the window
+  Win+E            file explorer          Win+Ctrl+Alt+Left  send it to the other monitor
+  Win+C            control centre         Win+1 to 9         workspaces
+  Win+V            clipboard              Win+Shift+1 to 9   send the window there
+  Win+Shift+S      screenshot             Win+R              next width
+  Win+Q            close the window       Win+M, Win+F       to the edges, full screen
+  Win+O            overview               Win+T              floating window
+
+  Win+L locks the PC: Windows lets nobody change that.
+  Windows' own Win+D, Win+M and Win+Tab are blocked: they put the windows in disorder.
+
+
+MOUSE
+  Win+left button   move a window. A shape shows where it will go: in a column, between two,
+                    or on the other monitor. At the edge of the screen the strip scrolls.
+  Win+right button  resize it by the nearest side or corner.
+  Win+wheel         the window at the left or the right. With Ctrl too: zoom.
+  On the bar        right button, middle button and wheel all do something: the wheel on the
+                    sound icon sets the volume, for instance.
+
+
+LAUNCHER (Win alone)
+  Type the name of a program, a sum, an amount (10 usd to eur), or one of these:
+  /win windows    /pan panels    /wall wallpapers    /emo emoji    /calc calculator
+  /session leave  /dns DNS       /vpn tunnels        /ai agent     /file files
+
+  /file searches all NTFS disks by name, with or without accents, several words at once, the
+  name of a folder included: /file invoices march. Enter opens, Ctrl+Enter shows it in its
+  folder, Shift+Enter or the right button opens the menu. The list is made once, in a few
+  seconds, then follows the changes.
+
+  /ai needs Claude Code installed on Windows. /vpn lists WireGuard tunnels, with WireGuard for
+  Windows installed.
+
+
+SCREENSHOTS
+  Win+Shift+S takes a part of the screen. The picture is copied and saved; Annotate, on the
+  notification, opens the editor (arrows, text, blur...).
+  The colour picker has no key at first. To give it one, in windows.toml:
+    [keybinds]
+    "Mod+Shift+C" = "spawn noctalia msg color-pick"
+
+
+THEME AND WALLPAPER
+  The picture icon on the bar. Colours come from a palette, or from the picture itself with the
+  Wallpaper tab.
+  More commands for keys, in the same way:
+    wallpaper-next   wallpaper-previous   wallpaper-random   theme-mode-toggle
+  Scripts can send them too:
+    umbreon.exe --do "noctalia msg wallpaper-next"
+
+
+SETTINGS
+  The settings window: the cog in the control centre or the launcher, or the middle button on an
+  icon of the bar. Everything applies at once. The Umbreon section has what only Windows needs.
+
+  The files are in %APPDATA%\umbreon once installed, next to the program otherwise:
+    config.toml     shortcuts, layout and window rules, in Umbriel's format
+    windows.toml    what only makes sense on Windows: programs, monitors, more keys
+    noctalia.toml   what was chosen in the settings window
+  They are read again as soon as you save. If there is a mistake, a banner says so and the
+  previous settings stay.
+
+
+WHEN SOMETHING IS WRONG
+  The log is umbreon.log, next to the program. It has times, names of programs and how smooth
+  things were, never the titles of windows. The five before it are kept.
+
+  If nothing answers: Ctrl+Shift+Esc, end every umbreon.exe, then sign out and in again, or
+  start umbreon.exe and leave it with Win+Esc. The place of the monitors is never saved, and the
+  taskbar comes back.
+
+  A program that does not like losing its title bar: keep_titles = ["program.exe"] in
+  windows.toml, or Hide Title Bars in the settings.
+
+
+Licences of the projects used: LICENCES.txt, or the licences folder.

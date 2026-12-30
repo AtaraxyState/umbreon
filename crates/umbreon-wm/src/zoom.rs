@@ -88,7 +88,7 @@ pub fn command(what: &str) {
 fn open(at: &Rect) -> Option<Lens> {
     unsafe {
         if lenses().is_empty() && late!("magnification.dll", "MagInitialize", Plain)?() == 0 {
-            note!("zoom : loupe indisponible, code {}\r\n", GetLastError());
+            note!("zoom: no magnifier, code {}\r\n", GetLastError());
             return None;
         }
         let inst = GetModuleHandleW(null());
@@ -99,7 +99,7 @@ fn open(at: &Rect) -> Option<Lens> {
         SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE);
         let glass = CreateWindowExW(0, WC_MAGNIFIERW, null(), WS_CHILD | WS_VISIBLE | MS_SHOWMAGNIFIEDCURSOR as u32, 0, 0, at.w(), at.h(), h, null_mut(), inst, null());
         if glass.is_null() {
-            note!("zoom : pas de loupe, code {}\r\n", GetLastError());
+            note!("zoom: no magnifier window, code {}\r\n", GetLastError());
             DestroyWindow(h);
             return None;
         }
@@ -113,7 +113,7 @@ fn show_pointer(on: bool) {
             && let Some(f) = late!("magnification.dll", "MagShowSystemCursor", Show)
         {
             if f(on as i32) == 0 {
-                note!("zoom : pointeur, code {}\r\n", GetLastError());
+                note!("zoom: pointer, code {}\r\n", GetLastError());
             }
         }
     }
@@ -149,7 +149,7 @@ fn close() {
     show_pointer(true);
     unsafe {
         let (n, all, longest) = core::mem::take(&mut *(&raw mut COUNT));
-        note!("zoom : {n} images, {} µs chacune, la plus longue {} µs\r\n", all / n.max(1) as i64, longest);
+        note!("zoom: {n} frames, {} µs each, the longest {} µs\r\n", all / n.max(1) as i64, longest);
         if let Some(f) = late!("magnification.dll", "MagUninitialize", Plain) {
             f();
         }

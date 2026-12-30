@@ -62,8 +62,8 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let k = a.get(2).map_or(1.0, |s| s.parse().unwrap());
     let mut s = Stage { folder: a[1].clone(), k, fonts: Fonts::new(), files: Files(a[1].clone(), None) };
-    let code = "fn main() {\n\tlet x = 3;\n\tprintln!(\"{x}\");\n}\n\n// Une longue ligne de commentaire qui doit passer à la ligne toute seule dans l aperçu du presse-papiers.\n";
-    let long = "Une ligne de texte assez longue pour dépasser la largeur de la liste et finir par des points";
+    let code = "fn main() {\n\tlet x = 3;\n\tprintln!(\"{x}\");\n}\n\n// A long line of comment that has to go on to the next line all by itself in the preview of the clipboard.\n";
+    let long = "A line of text that is long enough to be wider than the list and to end in three dots";
     let mut c = Clip::default();
     c.time = 1000;
     c.open("", 0.0);

@@ -7,7 +7,7 @@ A personal project: ideas and fixes are welcome, answers may take a while. For a
 See [Build](README.md#build) in the README. No Visual Studio is needed. [DESIGN.md](DESIGN.md) explains how it works and why.
 
 - `cargo test` runs the tests that do not need Windows, on Linux too.
-- The scenarios in `tools\windows\essais` take over the mouse and the keyboard, and some close programs. Read their `LISEZMOI.md`
+- The scenarios in `tools\windows\trials` take over the mouse and the keyboard, and some close programs. Read their `README.md`
   first, and never run them while a game with an anti-cheat is open.
 
 ## Rules of the code
@@ -16,7 +16,7 @@ See [Build](README.md#build) in the README. No Visual Studio is needed. [DESIGN.
 - The Windows program uses neither the C library nor `std`.
 - `strip-core`, `umbreon-config` and `umbreon-ui` never call Windows, so that they can be tested anywhere.
 - The log never contains window titles.
-- Comments in plain English. What users see is in English, as in Noctalia; the log is in French.
+- Comments in plain English. Everything the program says is in English too, the log included.
 - Nothing from GPL or AGPL projects, nor from komorebi. What comes from elsewhere goes in `THIRD-PARTY.md` and `licences/`.
 
 ## Making a release

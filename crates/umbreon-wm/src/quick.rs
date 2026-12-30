@@ -95,7 +95,7 @@ pub fn set_power(n: u8) {
     if let Some(f) = late!("powrprof.dll", "PowerSetActiveOverlayScheme", unsafe extern "system" fn(GUID) -> u32) {
         let e = unsafe { f(MODES[n.min(2) as usize]) };
         if e != 0 {
-            note!("mode d'alimentation refusé, code {e}\r\n");
+            note!("power mode refused, code {e}\r\n");
         }
     }
 }
@@ -108,7 +108,7 @@ fn hours<R>(f: impl FnOnce(Obj) -> Option<R>) -> Option<R> {
         let mut o = null_mut();
         let e = CoCreateInstance(&HOURS, null_mut(), CLSCTX_ALL, &IHOURS, &mut o);
         if e < 0 {
-            note!("ne pas déranger inaccessible, code {e:#x}\r\n");
+            note!("do not disturb out of reach, code {e:#x}\r\n");
             return None;
         }
         let r = f(o);

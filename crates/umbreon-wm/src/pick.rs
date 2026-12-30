@@ -99,7 +99,7 @@ pub fn open() {
         }
     }
     panel::keyboard(h);
-    note!("pipette : ouverte en {} ms\r\n", (micros() - begun) / 1000);
+    note!("colour picker: opened in {} ms\r\n", (micros() - begun) / 1000);
 }
 
 pub fn frame(f: &mut Fonts, look: &Palette) {

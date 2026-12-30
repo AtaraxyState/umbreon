@@ -52,10 +52,10 @@ jobs:
       - run: cargo build --locked --release -p umbreon-wm --target x86_64-pc-windows-msvc
       - name: Package
         shell: powershell
-        run: tools\windows\paquet.ps1
+        run: tools\windows\package.ps1
       - name: Install, update and uninstall
         shell: powershell
-        run: tools\windows\essai-installation.ps1 -Image "$env:RUNNER_TEMP\installer.png"
+        run: tools\windows\test-installer.ps1 -Image "$env:RUNNER_TEMP\installer.png"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

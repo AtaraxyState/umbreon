@@ -220,12 +220,6 @@ pub fn asked(lp: LPARAM) -> Option<String> {
     }
 }
 
-/// What is said outside Umbreon's own windows: in French on a French Windows, in English on any other.
-pub fn either(french: &'static str, english: &'static str) -> &'static str {
-    const FRENCH: u16 = 0x0C;
-    if unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() } & 0x3FF == FRENCH { french } else { english }
-}
-
 /// Hands an action to the running window manager.
 pub fn send(cmd: &str) -> u32 {
     unsafe {
@@ -261,7 +255,7 @@ pub fn wait_for_shell() {
         // The mark is Explorer's own business and may go one day: then a while after its taskbar must do.
         if done || there && now - seen > 20_000_000 || now > 60_000_000 {
             if now > 1_000_000 {
-                note!("bureau de Windows prêt après {} ms, ses programmes après {} ms\r\n", seen / 1000, now / 1000);
+                note!("Windows' desktop ready after {} ms, its programs after {} ms\r\n", seen / 1000, now / 1000);
             }
             return;
         }
@@ -362,7 +356,7 @@ pub fn spawn(cmd: &str) {
         if !is_admin() {
             open(&cmd);
         } else if as_user(&alloc::format!("--open {cmd}"), false).is_none() {
-            note!("lancement impossible sans droits d'administrateur (code {}) : {cmd}\r\n", unsafe { GetLastError() });
+            note!("could not start without administrator rights (code {}): {cmd}\r\n", unsafe { GetLastError() });
         }
         0
     }
@@ -394,7 +388,7 @@ pub fn open(cmd: &str) -> u32 {
     let (f, a) = (own.unwrap_or_else(|| wide(file)), wide(args.trim()));
     let r = unsafe { ShellExecuteW(null_mut(), null(), f.as_ptr(), a.as_ptr(), null(), SW_SHOWNORMAL) } as isize;
     if r <= 32 {
-        note!("lancement impossible (code {r}) : {s}\r\n");
+        note!("could not start (code {r}): {s}\r\n");
     }
     (r <= 32) as u32
 }
@@ -461,7 +455,7 @@ pub fn wait_for(cmd: &str) {
         s.cb = core::mem::size_of::<STARTUPINFOW>() as u32;
         let mut p = core::mem::zeroed();
         if CreateProcessW(core::ptr::null(), c.as_mut_ptr(), core::ptr::null(), core::ptr::null(), 0, CREATE_NO_WINDOW, core::ptr::null(), core::ptr::null(), &s, &mut p) == 0 {
-            note!("commande impossible, code {} : {cmd}\r\n", GetLastError());
+            note!("command failed, code {}: {cmd}\r\n", GetLastError());
             return;
         }
         WaitForSingleObject(p.hProcess, 30_000);

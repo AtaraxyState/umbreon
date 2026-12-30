@@ -134,7 +134,7 @@ fn around(h: HANDLE, g: &GUID) -> Vec<(Station, i32)> {
         let e = f(h, g, 0, null(), &mut l);
         if e != 0 {
             // 5: Windows wants to be allowed to tell where the PC is.
-            note!("liste des réseaux Wi-Fi refusée, code {e}\r\n");
+            note!("list of Wi-Fi networks refused, code {e}\r\n");
             return v;
         }
         for n in core::slice::from_raw_parts((*l).Network.as_ptr(), (*l).dwNumberOfItems as usize) {
@@ -234,7 +234,7 @@ pub fn join(name: &str, password: Option<&str>) {
         let mut why = 0;
         let e = unsafe { f(h, &g, 0, sys::wide(&xml).as_ptr(), null(), 1, null(), &mut why) };
         if e != 0 {
-            note!("réseau Wi-Fi refusé par Windows, code {e}, raison {why:#x}\r\n");
+            note!("Wi-Fi network refused by Windows, code {e}, reason {why:#x}\r\n");
             return;
         }
     }

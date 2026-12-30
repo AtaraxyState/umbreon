@@ -211,7 +211,7 @@ impl App {
             (WM_HOTKEY, 4) => {
                 let d = doors::doors();
                 d.set(!d.on);
-                say!("Porte de la souris : {}\r\n", if d.on { "oui" } else { "non (réglage de Windows seul)" });
+                say!("Mouse door: {}\r\n", if d.on { "on" } else { "off (Windows' own setting only)" });
                 self.last_mon = self.cursor_mon();
                 unsafe { if d.on { KillTimer(null_mut(), self.timer(0)) } else { self.timer(SetTimer(null_mut(), 0, 60, None)) as i32 } };
             }
@@ -287,16 +287,16 @@ impl App {
         }
         let (behind, spills) = (lagged as f64 * 100.0 / seen.max(1) as f64, self.st.spills);
         rep!(self, "\r\n{title}\r\n");
-        rep!(self, "  images : {n}, attendu {period} us par image à {hz} Hz\r\n");
-        rep!(self, "  durée : médiane {mid} us, 99% sous {p99} us, max {max} us, en retard {late}\r\n");
-        rep!(self, "  déplacements : {calls}, moyenne {avg} us, max {cmax} us\r\n");
-        rep!(self, "  retard des fenêtres : {behind:.1}% du temps, {lag} px max\r\n");
-        rep!(self, "  débordements sur l'autre écran : {spills}\r\n");
+        rep!(self, "  frames: {n}, expected {period} us each at {hz} Hz\r\n");
+        rep!(self, "  time: median {mid} us, 99% under {p99} us, max {max} us, late {late}\r\n");
+        rep!(self, "  moves: {calls}, mean {avg} us, max {cmax} us\r\n");
+        rep!(self, "  windows behind: {behind:.1}% of the time, {lag} px at most\r\n");
+        rep!(self, "  seen on the other monitor: {spills}\r\n");
     }
 
     /// One line per window. Class names only ("Chrome_WidgetWin_1"), never titles.
     fn each_window(&mut self) {
-        rep!(self, "\r\nPar fenêtre\r\n");
+        rep!(self, "\r\nBy window\r\n");
         for i in 0..self.n {
             let c = self.c[i];
             let mut name = [0u16; 32];
@@ -403,19 +403,19 @@ impl App {
         let (alone, _) = self.cross();
         doors::doors().set(was);
         unsafe { SetCursorPos(at.x, at.y) };
-        rep!(self, "\r\nSouris, testée par le programme\r\n  avec la porte : {ok} passages sur {all}\r\n");
+        rep!(self, "\r\nMouse, tried by the program\r\n  with the door: crossed {ok} times of {all}\r\n");
         rep!(self, "  sans la porte, Windows seul : {alone} sur {all}\r\n");
         let yes = |b| if b { "oui" } else { "NON" };
         match carried {
-            Some((c, f)) => rep!(self, "  en tenant une fenêtre : la souris passe {}, la fenêtre suit {}\r\n", yes(c), yes(f)),
-            None => rep!(self, "  en tenant une fenêtre : pas testé\r\n"),
+            Some((c, f)) => rep!(self, "  holding a window: the mouse crosses {}, the window follows {}\r\n", yes(c), yes(f)),
+            None => rep!(self, "  holding a window: not tried\r\n"),
         }
     }
 
     /// Returns the number of spills.
     fn measure(&mut self) -> u32 {
         self.log_n = 0;
-        say!("\r\nMesure en cours, 40 secondes au plus. Ne touche à rien, la souris va bouger toute seule...\r\n");
+        say!("\r\nMeasuring, 40 seconds at most. Touch nothing, the mouse will move by itself...\r\n");
         let d = doors::doors();
         let (cr, dr, out) = (d.crossed, d.dragged, self.outside);
         self.glide();
@@ -428,29 +428,29 @@ impl App {
         let b = meter::snap();
         self.tour(9000);
         let c = meter::snap();
-        self.frames("Défilement");
+        self.frames("Scrolling");
         self.each_window();
         let mut spills = self.st.spills;
         rep!(self, "\r\nProcesseur\r\n");
         self.cost("au repos", &a, &b, own);
-        self.cost("en défilement", &b, &c, own);
-        rep!(self, "\r\nMémoire privée\r\n  nous {} Ko, dwm {} Ko avant, {} Ko après\r\n", c.me_kb, b.dwm_kb, c.dwm_kb);
+        self.cost("while scrolling", &b, &c, own);
+        rep!(self, "\r\nPrivate memory\r\n  us {} KB, dwm {} KB before, {} KB after\r\n", c.me_kb, b.dwm_kb, c.dwm_kb);
 
         self.st = unsafe { zeroed() };
         if let Some(c) = self.c[..self.n].iter().find(|c| c.test) {
             self.st.hung = c.h;
             unsafe { PostMessageW(c.h, testwin::FREEZE, 3500, 0) };
             self.tour(3000);
-            self.frames("Avec une fenêtre bloquée pendant 3,5 s (chiffres des autres fenêtres)");
+            self.frames("With a window stuck for 3.5 s (figures of the other windows)");
             spills += self.st.spills;
             self.rest(1000);
         }
 
         let dpi = self.c[..self.n].iter().filter(|c| unsafe { GetDpiForWindow(c.h) } != c.dpi).count();
         let parked = self.c[..self.n].iter().filter(|c| !c.shown).count();
-        rep!(self, "\r\nFenêtres rangées : {parked}, avec une échelle modifiée : {dpi}\r\n");
+        rep!(self, "\r\nWindows put away: {parked}, with another scale: {dpi}\r\n");
         self.mouse_test();
-        rep!(self, "  à la main, avant la mesure : {cr} passages par la porte, {dr} en glissant, {out} sans la porte\r\n");
+        rep!(self, "  by hand, before measuring: {cr} times through the door, {dr} dragging, {out} without the door\r\n");
         self.save();
         spills
     }
@@ -465,15 +465,15 @@ impl App {
         };
         let build = os_build();
         let (n, clock) = (self.n, if self.clock.as_ref().is_some_and(|c| c.is_compositor()) { "CompositorClock" } else { "DwmFlush" });
-        rep!(self, "\r\nUmbreon, test du bord\r\nWindows build {build}, horloge {clock}, {n} fenêtres, curseur facilité {ease}\r\n");
+        rep!(self, "\r\nUmbreon, edge test\r\nWindows build {build}, clock {clock}, {n} windows, eased cursor {ease}\r\n");
         for i in 0..self.mons.n {
             let (r, dpi, hz) = (self.mons.rect[i], self.mons.dpi[i], self.mons.hz[i]);
             let p = if i == self.main { " principal" } else { "" };
             let was = self.was_hz[i];
-            rep!(self, "Écran {}{p} : {}x{} en {},{} à {hz} Hz (avant : {was}), échelle {}%\r\n", i + 1, r.w(), r.h(), r.l, r.t, dpi * 100 / 96);
+            rep!(self, "Monitor {}{p}: {}x{} at {},{} at {hz} Hz (before: {was}), scale {}%\r\n", i + 1, r.w(), r.h(), r.l, r.t, dpi * 100 / 96);
         }
         let clear = desk::is_clear(self.mons());
-        rep!(self, "Coin contre coin : {}, changé en {} ms\r\n", if clear { "oui" } else { "NON" }, self.arrange_us / 1000);
+        rep!(self, "Corner to corner: {}, changed in {} ms\r\n", if clear { "yes" } else { "NO" }, self.arrange_us / 1000);
     }
 
     /// Next to the program, so the file comes back on the same USB stick.
@@ -491,9 +491,9 @@ impl App {
             f != INVALID_HANDLE_VALUE && WriteFile(f, self.log.as_ptr(), self.log_n as u32, &mut w, null_mut()) != 0 && CloseHandle(f) != 0
         };
         if ok {
-            say!("\r\nRapport enregistré : {name}, à côté du programme.\r\n");
+            say!("\r\nReport saved: {name}, next to the program.\r\n");
         } else {
-            say!("\r\nRapport NON enregistré : copie le texte ci-dessus.\r\n");
+            say!("\r\nReport NOT saved: copy the text above.\r\n");
         }
     }
 }
@@ -561,7 +561,7 @@ pub fn main(real: bool, auto: bool) -> u32 {
     let skip = unsafe { GetForegroundWindow() };
     let before = screen::read();
     if before.n == 0 {
-        say!("Aucun écran trouvé.\r\n");
+        say!("No monitor found.\r\n");
         return 2;
     }
     let old = &before.rect[..before.n];
@@ -572,14 +572,14 @@ pub fn main(real: bool, auto: bool) -> u32 {
         let e = screen::arrange(old, &to[..before.n]);
         a.arrange_us = meter::micros() - t;
         if e != 0 {
-            say!("Windows a refusé la disposition coin contre coin (code {e}). Le test continue sans.\r\n");
+            say!("Windows refused to place them corner to corner (code {e}). The test goes on without.\r\n");
         }
         unsafe { Sleep(700) };
     }
     a.mons = screen::read();
     a.main = a.mons.primary;
     if a.mons.n != before.n {
-        say!("Le nombre d'écrans a changé pendant le test.\r\n");
+        say!("The number of monitors changed during the test.\r\n");
         return 3;
     }
     a.gap = 8 * a.mons.dpi[a.main] as i32 / 96;
@@ -614,7 +614,7 @@ pub fn main(real: bool, auto: bool) -> u32 {
         unsafe { EnumWindows(Some(find), &raw mut f as LPARAM) };
     }
     if f.n == 0 {
-        say!("Les fenêtres de test ne se sont pas ouvertes.\r\n");
+        say!("The test windows did not open.\r\n");
         return 4;
     }
     unsafe { Sleep(300) };
@@ -641,10 +641,10 @@ pub fn main(real: bool, auto: bool) -> u32 {
     a.rest(300);
     for (i, k) in [(1, VK_LEFT), (2, VK_RIGHT), (3, b'R' as u16), (4, b'P' as u16), (5, b'B' as u16), (6, b'Q' as u16)] {
         if unsafe { RegisterHotKey(null_mut(), i, MOD_CONTROL | MOD_ALT, k as u32) } == 0 {
-            say!("Raccourci {i} déjà pris par un autre programme.\r\n");
+            say!("Shortcut {i} is taken by another program.\r\n");
         }
     }
-    say!("\r\nC'est prêt. Les touches sont écrites dans les fenêtres de test. Ctrl+Alt+Q pour finir.\r\n");
+    say!("\r\nReady. The keys are written in the test windows. Ctrl+Alt+Q to finish.\r\n");
     a.header();
     if auto {
         return if a.measure() == 0 { 0 } else { 5 };

@@ -211,8 +211,8 @@ cargo build --release -p umbreon-wm -p edge-test --target x86_64-pc-windows-msvc
    real keys and moves its real mouse, `./shot` takes a picture. No GPU, so it says nothing about smoothness.
 4. **Real Windows.** Two monitors, 155 Hz, games.
 
-**On the real machine.** From 27 December 2026 the work goes on in Windows itself: `tools/windows/preparer.ps1` installs Rust with its own linker (no Visual
-Studio), `construire.ps1` builds, replaces and restarts the program, `essai.ps1` runs a scenario. Checked in the VM: same tests, same size.
+**On the real machine.** From 27 December 2026 the work goes on in Windows itself: `tools/windows/prepare.ps1` installs Rust with its own linker (no Visual
+Studio), `build.ps1` builds, replaces and restarts the program, `trial.ps1` runs a scenario. Checked in the VM: same tests, same size.
 The drive is BitLocker-encrypted and Windows cannot read btrfs: from Linux, copying needs the user to unlock the drive first.
 
 ### Before the first run on Windows

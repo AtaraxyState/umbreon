@@ -184,7 +184,7 @@ fn look(t: &Theme, light: bool, md5: Option<String>) -> Option<Palette> {
                     sys::write(&file, &f);
                     return Some(p);
                 }
-                note!("palette {} illisible\r\n", t.name());
+                note!("unreadable palette {}\r\n", t.name());
             }
             (t.name() == theme::FIRST).then(|| umbreon_ui::style::TOKYO_NIGHT_MOON.derive())
         }
@@ -551,7 +551,7 @@ fn with(f: impl FnOnce(&IDesktopWallpaper) -> windows::core::Result<()>) -> bool
     match unsafe { CoCreateInstance::<_, IDesktopWallpaper>(&DesktopWallpaper, None, CLSCTX_ALL) }.and_then(|d| f(&d)) {
         Ok(()) => true,
         Err(e) => {
-            note!("fond d'écran : {:08x}\r\n", e.code().0);
+            note!("wallpaper: {:08x}\r\n", e.code().0);
             false
         }
     }
@@ -852,7 +852,7 @@ fn put(path: String, monitor: Option<usize>) {
     later::run(
         move || {
             let Some(file) = file_of(&path) else {
-                note!("image illisible : {path}\r\n");
+                note!("unreadable picture: {path}\r\n");
                 return;
             };
             let name = sys::wide(&file);

@@ -139,9 +139,9 @@ fn app_line(exe: &str) -> usize {
 
 fn report() {
     unsafe {
-        note!("fluidité : {} images, {} en retard, attente la plus longue {} ms\r\n", PACE.0, PACE.1, PACE.2 / 1000);
+        note!("smoothness: {} frames, {} late, longest wait {} ms\r\n", PACE.0, PACE.1, PACE.2 / 1000);
         for s in SEEN.iter().filter(|s| s.behind > 0) {
-            say!("          {} : n'a pas suivi sur {} images, sur {}\r\n", s.exe, s.behind, s.moves);
+            say!("          {}: did not follow on {} frames, of {}\r\n", s.exe, s.behind, s.moves);
         }
     }
 }
@@ -435,7 +435,7 @@ unsafe extern "system" fn desk_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             WM_ENDSESSION if wp != 0 => {
                 // Windows may stop us as soon as this returns, so the guard works while we wait here.
-                note!("Windows se ferme\r\n");
+                note!("Windows is closing\r\n");
                 report();
                 let [ending, ended] = sys::ending();
                 SetEvent(ending);
@@ -538,7 +538,7 @@ impl Wm {
             app: app_line(&exe),
             juce: class_of(h).starts_with("JUCE_"),
         });
-        note!("fenêtre : {exe}, écran {}{}\r\n", out + 1, if float { ", flottante" } else if whole { ", plein écran" } else { "" });
+        note!("window: {exe}, monitor {}{}\r\n", out + 1, if float { ", floating" } else if whole { ", full screen" } else { "" });
         // As in Umbriel, a new window gets the keyboard. Windows often refuses it that, so it is given from here.
         // Never away from a full-screen window, though: that is probably a game.
         let busy = self.world.focus();
@@ -1094,7 +1094,7 @@ impl Wm {
             }
             Do::PassKeys => {
                 let was = keys::PASS.fetch_xor(true, core::sync::atomic::Ordering::AcqRel);
-                note!("raccourcis {}\r\n", if was { "repris" } else { "laissés aux programmes" });
+                note!("shortcuts {}\r\n", if was { "taken back" } else { "left to programs" });
             }
             Do::Reload => self.load(),
         }
@@ -1279,7 +1279,7 @@ impl Wm {
                 if new.is_empty() { String::new() } else { format!("warning\n{}", new.join("\n")) }
             }
             Err(e) => {
-                note!("réglages refusés, les anciens restent : {e}\r\n");
+                note!("settings refused, the previous ones stay: {e}\r\n");
                 if first {
                     self.take(settings::own());
                 }
@@ -1292,9 +1292,9 @@ impl Wm {
     }
 
     fn take(&mut self, c: Config) {
-        note!("réglages : {} raccourcis, {} règles de fenêtre\r\n", c.binds.len(), c.windows.len());
+        note!("settings: {} shortcuts, {} window rules\r\n", c.binds.len(), c.windows.len());
         for s in &c.skipped {
-            say!("  ignoré : {s}\r\n");
+            say!("  skipped: {s}\r\n");
         }
         keys::set(c.binds.clone());
         let mons: Vec<Rect> = self.world.outs.iter().map(|o| o.rect).collect();
@@ -1399,12 +1399,12 @@ impl Wm {
             let to = desk::staircase(&old.rect[..old.n], old.primary);
             let e = screen::arrange(&old.rect[..old.n], &to[..old.n]);
             if e != 0 {
-                note!("écrans : Windows a refusé la disposition coin contre coin, code {e}\r\n");
+                note!("monitors: Windows refused to place them corner to corner, code {e}\r\n");
             }
             unsafe { Sleep(500) };
             now = screen::read();
             if e == 0 && !desk::is_clear(&now.rect[..now.n]) {
-                note!("écrans : toujours côte à côte, les fenêtres dépasseront d'un écran sur l'autre\r\n");
+                note!("monitors: still side by side, windows will show over the edge of the next one\r\n");
             }
         }
 
@@ -1653,7 +1653,7 @@ impl Wm {
             }
         }
         if denied != 0 {
-            note!("fenêtre laissée de côté, elle appartient à un programme administrateur : {}\r\n", sys::exe_of(hwnd(denied)));
+            note!("window left alone, it belongs to an administrator program: {}\r\n", sys::exe_of(hwnd(denied)));
             self.refused.push(denied);
             self.drop_window(denied);
         }
@@ -1741,7 +1741,7 @@ impl Wm {
         for (id, dw, dh, w, h) in learned {
             let exe = sys::exe_of(hwnd(id));
             if let Some(win) = self.world.win(id) {
-                note!("fenêtre : {exe} refuse d'être plus petite que {w}x{h}\r\n");
+                note!("window: {exe} refuses to be smaller than {w}x{h}\r\n");
                 let min = (if dw > 0 { w } else { win.min.0 }, if dh > 0 { h } else { win.min.1 });
                 self.dirty |= min != win.min;
                 win.min = min;
@@ -2055,19 +2055,19 @@ pub fn main() -> u32 {
         direct: false,
         report: (micros() + 60_000_000, 60_000_000),
     };
-    note!("démarrage\r\n");
+    note!("start\r\n");
     w.load();
     if w.hello && w.cfg.num && unsafe { GetKeyState(VK_NUMLOCK as i32) } & 1 == 0 {
         unsafe { tap(VK_NUMLOCK, 0x45, KEYEVENTF_EXTENDEDKEY) };
     }
     w.screens();
     if w.world.outs.is_empty() {
-        note!("aucun écran\r\n");
+        note!("no monitor\r\n");
         return 2;
     }
     for (i, o) in w.world.outs.iter().enumerate() {
         let (r, z) = (o.rect, (o.scale * 100.0) as i32);
-        note!("écran {} : {}x{} en {},{}, échelle {z}, {} Hz\r\n", o.name, r.w(), r.h(), r.l, r.t, w.mons.hz[i]);
+        note!("monitor {}: {}x{} at {},{}, scale {z}, {} Hz\r\n", o.name, r.w(), r.h(), r.l, r.t, w.mons.hz[i]);
     }
     for (h, dev) in found {
         // Left so by one that crashed.
@@ -2122,7 +2122,7 @@ pub fn main() -> u32 {
     if w.alone {
         crate::guard::relieve();
     } else {
-        note!("arrêt demandé\r\n");
+        note!("asked to leave\r\n");
     }
     report();
     0

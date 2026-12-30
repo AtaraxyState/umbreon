@@ -121,7 +121,7 @@ pub fn main(rest: &str) -> u32 {
         let (w, h) = (px(WIDE).min(on.w()), px(TALL).min(on.h()));
         let h = CreateWindowExW(0, CLASS, w!("Files"), WS_OVERLAPPEDWINDOW, on.l + (on.w() - w) / 2, on.t + (on.h() - h) / 2, w, h, null_mut(), null_mut(), GetModuleHandleW(null()), null());
         if h.is_null() {
-            note!("explorateur : pas de fenêtre ({})\r\n", GetLastError());
+            note!("explorer: no window ({})\r\n", GetLastError());
             return 1;
         }
         later::open(h, HEARD);
@@ -159,7 +159,7 @@ pub fn main(rest: &str) -> u32 {
         ShowWindow(h, SW_SHOW);
         SetForegroundWindow(h);
         SetTimer(h, T_CARET, 530, None);
-        note!("explorateur : ouvert en {} ms\r\n", (micros() - start) / 1000);
+        note!("explorer: opened in {} ms\r\n", (micros() - start) / 1000);
         let mut m: MSG = zeroed();
         'all: loop {
             let moving = win().is_some_and(|o| o.busy && IsIconic(o.h) == 0);
@@ -512,7 +512,7 @@ fn open(path: &str) {
     let p = sys::wide(path);
     let r = unsafe { ShellExecuteW(null_mut(), null(), p.as_ptr(), null(), null(), SW_SHOWNORMAL) } as isize;
     if r <= 32 {
-        note!("explorateur : ouverture impossible (code {r})\r\n");
+        note!("explorer: could not open (code {r})\r\n");
     }
 }
 

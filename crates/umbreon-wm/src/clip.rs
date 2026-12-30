@@ -266,7 +266,7 @@ fn store(new: Option<(u32, Vec<u8>)>, gone: Vec<u32>) {
             if let Some((id, data)) = &new
                 && !crypt::keep(FOLDER, &name(*id), data)
             {
-                note!("copie {id} : pas écrite\r\n");
+                note!("copy {id}: not written\r\n");
             }
             crypt::keep(FOLDER, INDEX, list.as_bytes());
             gone.iter().for_each(|id| _ = unsafe { DeleteFileW(sys::local_in(FOLDER, &name(*id)).as_ptr()) });
@@ -332,7 +332,7 @@ pub fn ask(a: Ask) {
                             });
                         }
                     }
-                    _ => note!("copie {id} : pas remise\r\n"),
+                    _ => note!("copy {id}: not put back\r\n"),
                 },
             );
         }

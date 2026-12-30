@@ -15,10 +15,10 @@ cp crates/umbreon-config/tests/windows.toml $new/
 cp ~/.config/umbriel/*.toml $new/
 # Noctalia's settings, as far as Umbreon has them.
 python3 tools/prefs.py >$new/noctalia.toml || rm -f $new/noctalia.toml
-python3 tools/choices.py $new/fonds || rm -rf $new/fonds
+python3 tools/choices.py $new/wallpapers || rm -rf $new/wallpapers
 crlf() { sed 's/\r$//; s/$/\r/'; }
-crlf <tools/LISEZMOI.txt >$new/LISEZMOI.txt
-printf '@start "" "%%~dp0umbreon.exe" --install\r\n' >$new/Installer.bat
+crlf <tools/GUIDE.txt >$new/GUIDE.txt
+printf '@start "" "%%~dp0umbreon.exe" --install\r\n' >$new/Install.bat
 {
   cat THIRD-PARTY.md
   for f in licences/*.txt; do

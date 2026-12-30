@@ -63,7 +63,7 @@ fn way(all: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<Way> {
                     w.level = Some(Level { at, mute: v.GetMute().is_ok_and(|m| m.as_bool()) });
                     w.volume = Some(v);
                 }
-                Err(e) => note!("son : volume de l'appareil par défaut illisible ({:#x})\r\n", e.code().0),
+                Err(e) => note!("sound: unreadable volume of the default device ({:#x})\r\n", e.code().0),
             }
         }
         Ok(w)
@@ -77,20 +77,20 @@ pub fn read() -> Sound {
         let all = match CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) {
             Ok(a) => a,
             Err(e) => {
-                note!("son : pas de liste des appareils ({:#x})\r\n", e.code().0);
+                note!("sound: no list of devices ({:#x})\r\n", e.code().0);
                 return s;
             }
         };
         // What fails is written down: the page then shows no device and nothing can be changed.
         let tell = |what: &str, r: Result<Way>| {
             r.unwrap_or_else(|e| {
-                note!("son : {what} illisibles ({:#x})\r\n", e.code().0);
+                note!("sound: unreadable {what} ({:#x})\r\n", e.code().0);
                 Way::default()
             })
         };
-        (s.out, s.mic) = (tell("sorties", way(&all, eRender)), tell("entrées", way(&all, eCapture)));
+        (s.out, s.mic) = (tell("outputs", way(&all, eRender)), tell("inputs", way(&all, eCapture)));
         if let Err(e) = apps(&all, &mut s) {
-            note!("son : volumes des programmes illisibles ({:#x})\r\n", e.code().0);
+            note!("sound: unreadable volumes of programs ({:#x})\r\n", e.code().0);
         }
     }
     s

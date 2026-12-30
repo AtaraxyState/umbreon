@@ -74,7 +74,7 @@ pub fn start() {
     let mut s = null_mut();
     let e = late!("ntdll.dll", "RtlSubscribeWnfStateChangeNotification", Subscribe).map_or(-1, |f| unsafe { f(&mut s, COUNT, 0, signalled, null_mut(), null_mut(), 0, 0) });
     if e < 0 {
-        note!("notifications : pas de signal, code {e:#x}\r\n");
+        note!("notifications: no signal, code {e:#x}\r\n");
         look();
     }
 }
@@ -121,7 +121,7 @@ fn read(known: &[u32], k: f32) -> Option<(Vec<u32>, Vec<Row>)> {
         let mut db = null_mut();
         let e = open(at.as_ptr(), &mut db, READ_ONLY, core::ptr::null());
         if e != 0 {
-            note!("notifications : lecture impossible, code {e}\r\n");
+            note!("notifications: could not read, code {e}\r\n");
             close(db);
             return None;
         }

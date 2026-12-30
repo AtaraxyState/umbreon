@@ -501,11 +501,11 @@ impl Launcher {
                 // As it was typed, not in lower case.
                 let asked = self.field.text.trim_start().get(3..).unwrap_or("").trim();
                 if asked.is_empty() {
-                    v.push(Self::plain("Écris ta demande à l'agent…", "ou Entrée pour ouvrir une conversation vide", icons::SPARKLES, What::Agent(Agent::New), 3.0));
-                    v.push(Self::plain("Reprendre la dernière conversation", "", icons::HISTORY, What::Agent(Agent::Resume), 2.0));
-                    v.push(Self::plain("Montrer une zone de l'écran à l'agent", "", icons::SCREENSHOT, What::Agent(Agent::Screen), 1.0));
+                    v.push(Self::plain("Write what you ask of the agent…", "or Enter to open an empty conversation", icons::SPARKLES, What::Agent(Agent::New), 3.0));
+                    v.push(Self::plain("Go on with the last conversation", "", icons::HISTORY, What::Agent(Agent::Resume), 2.0));
+                    v.push(Self::plain("Show the agent a part of the screen", "", icons::SCREENSHOT, What::Agent(Agent::Screen), 1.0));
                 } else {
-                    v.push(Self::plain(asked, "Entrée pour envoyer à l'agent", icons::SPARKLES, What::Ask(asked.into()), 0.0));
+                    v.push(Self::plain(asked, "Enter to send it to the agent", icons::SPARKLES, What::Ask(asked.into()), 0.0));
                 }
             }
             "/dns" => {
@@ -521,9 +521,9 @@ impl Launcher {
                 let q: String = q.chars().map(plain).collect();
                 if q.len() <= 64 && q.split_whitespace().all(|w| DNS_WORDS.split(' ').any(|t| t.starts_with(w))) {
                     let (title, about, icon) = match self.dns {
-                        None => ("DNS Cloudflare (on/off)", "Ouvre les sites bloqués par la box", icons::WORLD),
-                        Some(true) => ("Désactiver le DNS Cloudflare", "Actif : les sites bloqués passent • Entrée pour revenir au DNS de la box", icons::CLOUD),
-                        Some(false) => ("Activer le DNS Cloudflare", "DNS de la box (sites bloqués) • Entrée pour passer sur Cloudflare jusqu'au redémarrage", icons::ROUTER),
+                        None => ("Cloudflare DNS (on/off)", "Opens the sites your provider's DNS blocks", icons::WORLD),
+                        Some(true) => ("Turn Cloudflare DNS off", "On: blocked sites open • Enter to go back to the router's DNS", icons::CLOUD),
+                        Some(false) => ("Turn Cloudflare DNS on", "The router's DNS • Enter to use Cloudflare until the next restart", icons::ROUTER),
                     };
                     v.push(Self::plain(title, about, icon, What::Dns, 150.0));
                 }
@@ -532,7 +532,7 @@ impl Launcher {
                 for (n, (name, on)) in self.vpns.iter().flatten().enumerate() {
                     if fit(name).is_some() {
                         let title = alloc::format!("{} {name}", if *on { '●' } else { '○' });
-                        v.push(Self::plain(&title, if *on { "Connecté" } else { "" }, icons::SHIELD_LOCK, What::Vpn(name.clone(), !on), -(n as f32)));
+                        v.push(Self::plain(&title, if *on { "Connected" } else { "" }, icons::SHIELD_LOCK, What::Vpn(name.clone(), !on), -(n as f32)));
                     }
                 }
             }
@@ -714,8 +714,8 @@ impl Launcher {
     fn results(&self, u: &mut Ui, v: R, pics: &mut dyn Pictures) {
         if self.items.is_empty() {
             let t = match self.lists {
-                Lists::Unknown | Lists::Coming if self.in_files() => "Liste des fichiers en préparation, quelques secondes…",
-                Lists::None if self.in_files() => "Pas de liste des fichiers : Umbreon n'est pas administrateur, ou aucun disque n'est en NTFS",
+                Lists::Unknown | Lists::Coming if self.in_files() => "Listing the files, a few seconds…",
+                Lists::None if self.in_files() => "No list of files: Umbreon has no administrator rights, or no disk is NTFS",
                 _ if self.field.text.is_empty() || self.in_files() && (!self.answered || self.words().is_empty()) => "Type to search…",
                 _ => "No results found",
             };
@@ -1165,12 +1165,12 @@ mod tests {
         assert!(l.items.iter().any(|i| i.what == What::Dns) && l.wants_dns());
         l.dns = Some(true);
         l.refresh();
-        assert!(!l.wants_dns() && titles(&l).contains(&"Désactiver le DNS Cloudflare"));
+        assert!(!l.wants_dns() && titles(&l).contains(&"Turn Cloudflare DNS off"));
         l.begin("", 0.0);
         write(&mut l, "/ai");
         assert_eq!(l.items.iter().map(|i| i.what.clone()).collect::<Vec<_>>(), [Agent::New, Agent::Resume, Agent::Screen].map(What::Agent));
-        write(&mut l, " Ouvre le Dossier Images");
-        assert_eq!((l.items.len(), &l.items[0].what), (1, &What::Ask("Ouvre le Dossier Images".into())));
+        write(&mut l, " Open the Pictures Folder");
+        assert_eq!((l.items.len(), &l.items[0].what), (1, &What::Ask("Open the Pictures Folder".into())));
         l.begin("/ai", 0.0);
         l.paste("dis \"a & b\" 100% ; --open C:\\x\\", 0.0);
         assert_eq!(titles(&l), ["dis \"a & b\" 100% ; --open C:\\x\\"]);

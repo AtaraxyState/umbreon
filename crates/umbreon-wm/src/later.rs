@@ -59,7 +59,7 @@ unsafe extern "system" fn thread(_: *mut core::ffi::c_void) -> u32 {
                 let took = (umbreon_win::clock::micros() - since) / 1000;
                 NOW.with(|n| *n = ("", 0));
                 if took > 2000 {
-                    note!("tâche lente : {from}, {took} ms\r\n");
+                    note!("slow task: {from}, {took} ms\r\n");
                 }
             }
             None => break,
@@ -84,7 +84,7 @@ pub fn run<T: Send + 'static, S: FnOnce() -> T + Send + 'static>(slow: S, then: 
         unsafe {
             let t = CreateThread(null(), 0, Some(thread), null(), 0, null_mut());
             if t.is_null() {
-                note!("pas de fil d'exécution : {}\r\n", GetLastError());
+                note!("no thread: {}\r\n", GetLastError());
                 JOBS.with(|j| j.1 = false);
             }
             CloseHandle(t);
@@ -97,7 +97,7 @@ pub fn stuck() {
     let (from, since) = NOW.with(|n| *n);
     let (waiting, ms) = (JOBS.with(|j| j.0.len()), (umbreon_win::clock::micros() - since) / 1000);
     if since != 0 && ms > 2000 {
-        note!("tâche bloquée depuis {ms} ms : {from}, {waiting} en attente\r\n");
+        note!("task stuck for {ms} ms: {from}, {waiting} waiting\r\n");
     }
 }
 

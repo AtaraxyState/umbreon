@@ -457,7 +457,7 @@ impl Prefs {
         let mut v: Vec<((String, String), String)> = v.into_iter().map(|(p, t)| (split(p), t)).collect();
         // Stable: what belongs together stays in the order of the window.
         v.sort_by(|a, b| a.0.0.cmp(&b.0.0));
-        let mut s = String::from("# Écrit par la fenêtre de réglages d'Umbreon, avec les noms du settings.toml de Noctalia.\r\n");
+        let mut s = String::from("# Written by Umbreon's settings window, with the names of Noctalia's settings.toml.\r\n");
         let mut table: Option<&str> = None;
         for ((t, key), value) in &v {
             if table != Some(t) {

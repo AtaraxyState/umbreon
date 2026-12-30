@@ -124,11 +124,11 @@ pub fn switch(on: bool) -> Result<&'static str, String> {
             (0..2).for_each(|six| _ = set(c.guid, six, ""));
         }
         forget_names();
-        return if state() { Err("Impossible de rétablir le DNS de la box.".into()) } else { Ok("DNS de la box rétabli.") };
+        return if state() { Err("The router's DNS could not be put back.".into()) } else { Ok("Back to the router's DNS.") };
     }
     let all = cards();
     if all.is_empty() {
-        return Err("Aucune connexion réseau active.".into());
+        return Err("No active network connection.".into());
     }
     for c in all.iter().filter(|c| !c.there) {
         for (six, servers) in SERVERS.iter().enumerate() {
@@ -137,12 +137,12 @@ pub fn switch(on: bool) -> Result<&'static str, String> {
             // A connection may do without IPv6.
             if e != NO_ERROR && six == 0 {
                 restore();
-                return Err(if e == ERROR_ACCESS_DENIED { "Umbreon doit être administrateur pour changer le DNS.".into() } else { format!("Windows refuse de changer le DNS (code {e}).") });
+                return Err(if e == ERROR_ACCESS_DENIED { "Umbreon needs administrator rights to change the DNS.".into() } else { format!("Windows refuses to change the DNS (code {e}).") });
             }
         }
     }
     forget_names();
-    Ok("DNS Cloudflare actif : les sites bloqués par la box passent. Recharge la page (jusqu'à 1 min). Jusqu'au prochain redémarrage.")
+    Ok("Cloudflare DNS is on until the next restart: blocked sites open. Reload the page (up to 1 min).")
 }
 
 /// Answers already received are asked again.
@@ -203,5 +203,5 @@ pub fn after_restart() {
         }
     }
     restore();
-    note!("DNS : celui de la box est revenu avec le redémarrage\r\n");
+    note!("DNS: the router's own is back since the restart\r\n");
 }

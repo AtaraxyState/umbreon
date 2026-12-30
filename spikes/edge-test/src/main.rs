@@ -44,13 +44,13 @@ mod guard {
 
     pub fn main() -> u32 {
         let auto = rt::arg("--auto").is_some();
-        say!("UMBREON, test du bord des écrans\r\n\r\n");
-        say!("Le test range tes deux écrans coin contre coin et fait défiler des fenêtres.\r\n");
-        say!("Rien n'est installé ni enregistré. Tout est remis en place à la fin.\r\n\r\n");
-        say!("  1  fenêtres de test seulement\r\n");
-        say!("  2  aussi tes fenêtres déjà ouvertes sur l'écran principal (plus réaliste)\r\n");
-        say!("  3  comme 2, mais tout se mesure tout seul puis se ferme (1 minute, ne touche à rien)\r\n\r\n");
-        say!("Tape 1, 2 ou 3 puis Entrée : ");
+        say!("UMBREON, test of the edges between monitors\r\n\r\n");
+        say!("The test places your two monitors corner to corner and scrolls windows.\r\n");
+        say!("Nothing is installed or saved. Everything is put back at the end.\r\n\r\n");
+        say!("  1  test windows only\r\n");
+        say!("  2  the windows already open on the main monitor too (closer to real use)\r\n");
+        say!("  3  like 2, but it measures by itself and closes (1 minute, touch nothing)\r\n\r\n");
+        say!("Type 1, 2 or 3, then Enter:");
         let choice = if auto { 0 } else { rt::read_line() };
         unsafe {
             *(&raw mut BEFORE) = screen::Config::read();
@@ -66,7 +66,7 @@ mod guard {
         let p = rt::spawn(args, 0);
         let mut code = 0;
         if p.is_null() {
-            say!("\r\nImpossible de démarrer le test.\r\n");
+            say!("\r\nThe test could not start.\r\n");
         } else {
             unsafe {
                 WaitForSingleObject(p, INFINITE);
@@ -75,12 +75,12 @@ mod guard {
             }
         }
         put_back();
-        say!("\r\nÉcrans et fenêtres remis en place.\r\n");
+        say!("\r\nMonitors and windows put back.\r\n");
         if code != 0 {
-            say!("Le test s'est arrêté avec le code {code:#x}.\r\n");
+            say!("The test stopped with code {code:#x}.\r\n");
         }
         if !auto {
-            say!("Entrée pour fermer.");
+            say!("Enter to close.");
             rt::read_line();
         }
         code

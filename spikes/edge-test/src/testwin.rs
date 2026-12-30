@@ -53,8 +53,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 let mut t = Text([0; 600], 0);
                 let _ = write!(
                     t,
-                    "Fenêtre {n}     {}.{} s\n\nCtrl+Alt+Gauche / Droite   défiler\nCtrl+Alt+R   changer la largeur\n\
-                     Ctrl+Alt+P   porte de la souris : oui / non\nCtrl+Alt+B   mesurer (40 s, ne touche à rien)\nCtrl+Alt+Q   quitter",
+                    "Window {n}    {}.{} s\n\nCtrl+Alt+Left / Right   scroll\nCtrl+Alt+R   change the width\n\
+                     Ctrl+Alt+P   mouse door: on / off\nCtrl+Alt+B   measure (40 s, touch nothing)\nCtrl+Alt+Q   leave",
                     ticks / 4,
                     ticks % 4 * 25
                 );

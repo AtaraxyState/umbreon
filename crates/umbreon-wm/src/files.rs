@@ -139,7 +139,7 @@ fn home(letter: char) -> Vec<String> {
 
 fn write(letter: char, layer: &str, was: usize, b: &[u8]) {
     if !sys::write_bytes(&place(letter, layer, 1 - was), b) {
-        note!("fichiers : liste de {letter}: impossible à écrire (code {})\r\n", unsafe { GetLastError() });
+        note!("files: could not write the list of {letter}: (code {})\r\n", unsafe { GetLastError() });
     }
 }
 
@@ -241,7 +241,7 @@ fn update(letter: char, serial: u32) -> Option<()> {
     let from = micros();
     let v = unsafe { CreateFileW(sys::wide(&format!("\\\\.\\{letter}:")).as_ptr(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, 0, null_mut()) };
     if v == INVALID_HANDLE_VALUE {
-        note!("fichiers : {letter}: ne s'ouvre pas (code {})\r\n", unsafe { GetLastError() });
+        note!("files: {letter}: does not open (code {})\r\n", unsafe { GetLastError() });
         return None;
     }
     let mut now = 0u64;
@@ -267,12 +267,12 @@ fn update(letter: char, serial: u32) -> Option<()> {
         if let Some((n, end)) = r.filter(|(n, end)| *n > 0 || end - s.next > IDLE) {
             let k = c.len();
             write(letter, "new", turns.1, &c.finish(&o.disk.base, end, &home(letter)));
-            note!("fichiers : {letter}: {n} changements suivis, {k} en tout, {} ms\r\n", (micros() - from) / 1000);
+            note!("files: {letter}: followed {n} changes, {k} in all, {} ms\r\n", (micros() - from) / 1000);
         }
     }
     if !done {
         let raw = table(v, now, &mut buf);
-        let how = if raw.is_some() { "directement" } else { "par Windows" };
+        let how = if raw.is_some() { "directly" } else { "through Windows" };
         let l = raw.unwrap_or_else(|| asked(v, &mut buf));
         let (n, read) = (l.len(), (micros() - from) / 1000);
         if n > 0 {
@@ -285,7 +285,7 @@ fn update(letter: char, serial: u32) -> Option<()> {
                     write(letter, "new", turns.1, &c.finish(&base, end, &home(letter)));
                 }
             }
-            note!("fichiers : {letter}: {n} noms lus {how} en {read} ms, liste de {} Ko en {} ms\r\n", b.len() / 1024, (micros() - from) / 1000);
+            note!("files: {letter}: read {n} names {how} in {read} ms, list of {} KB in {} ms\r\n", b.len() / 1024, (micros() - from) / 1000);
         }
     }
     unsafe { CloseHandle(v) };
@@ -390,7 +390,7 @@ pub fn search(q: String) {
                 let all: Vec<Disk> = h.iter().map(|h| h.disk).collect();
                 let v = look(&all, &q, MOST);
                 if FIRST.swap(false, AcqRel) {
-                    note!("fichiers : première recherche en {} µs parmi {}\r\n", micros() - from, all.iter().map(|d| d.base.len()).sum::<usize>());
+                    note!("files: first search in {} µs among {}\r\n", micros() - from, all.iter().map(|d| d.base.len()).sum::<usize>());
                 }
                 v
             }));

@@ -126,18 +126,18 @@ fn main() {
     let words = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
     c.info.today = (2026, 12, 26);
     c.info.words = Words {
-        months: words("janvier février mars avril mai juin juillet août septembre octobre novembre décembre").try_into().unwrap(),
+        months: words("January February March April May June July August September October November December").try_into().unwrap(),
         days: words("dimanche lundi mardi mercredi jeudi vendredi samedi").try_into().unwrap(),
         short: words("dim. lun. mar. mer. jeu. ven. sam.").try_into().unwrap(),
         first: 1,
     };
     let note = |id, app: &str, title: &str, body: &str| Note { id, app: app.into(), title: title.into(), body: body.into(), when: "just now".into(), ..Note::default() };
-    let long = "Un message un peu plus long, pour voir comment le texte passe à la ligne quand il ne tient pas sur une seule ligne de la carte, et ce qui arrive ensuite s'il y en a vraiment beaucoup trop.";
+    let long = "A message that is a little longer, to see how the text goes on to the next line when it does not fit on a single line of the card, and what happens after that when there is really far too much of it.";
     let notes = [
-        note(4, "Système", "Batterie faible", "Il reste 5 %"),
-        note(3, "Discord", "Rain", "Deuxième message"),
+        note(4, "System", "Low battery", "5 % left"),
+        note(3, "Discord", "Rain", "Second message"),
         note(2, "Discord", "Rain", long),
-        note(1, "Firefox", "Téléchargement terminé", "umbreon.zip a été enregistré dans Téléchargements."),
+        note(1, "Firefox", "Download finished", "umbreon.zip was saved to Downloads."),
     ];
     for t in control::TABS.iter() {
         Panel::open(&mut c, t.0, 0.0);
@@ -146,7 +146,7 @@ fn main() {
     {
         use umbreon_ui::toast::*;
         let toast = |id: u32, title: &str, body: &str, answers: &[&str]| Toast { id, app: "Essai".into(), title: title.into(), body: body.into(), answers: answers.iter().map(|a| a.to_string()).collect(), lasts: Some(1e9), ..Toast::default() };
-        let long = "Un titre vraiment très long qui ne tient pas du tout sur une seule ligne, ni même sur deux, donc il est coupé";
+        let long = "A title that is really very long and does not fit on a single line at all, nor even on two of them, so it is cut";
         let kinds = [
             toast(1, "Deux boutons", "Une question ?", &["Oui", "Non"]),
             Toast { urgent: true, lasts: None, ..toast(2, "Urgent", "Batterie presque vide", &[]) },
@@ -154,11 +154,11 @@ fn main() {
             toast(4, long, "Court", &[]),
             toast(5, "Quatre boutons", "Texte", &["Accepter", "Refuser", "Rappeler plus tard", "Un bouton au texte long"]),
         ];
-        let reply = |id| Toast { reply: Some((0, "Répondre".into())), ..toast(id, "Réponse directe", "Salut, ça va ?", &["Répondre"]) };
+        let reply = |id| Toast { reply: Some((0, "Reply".into())), ..toast(id, "Direct reply", "Hi, how are you?", &["Reply"]) };
         let answers = [reply(1), toast(2, "Trois boutons", "Texte", &["Accepter", "Refuser", "Rappeler plus tard"]), reply(3)];
-        let text = "Un message un peu plus long, pour voir comment le texte passe à la ligne quand il ne tient pas sur une seule ligne de la carte.";
+        let text = "A message that is a little longer, to see how the text goes on to the next line when it does not fit on a single line of the card.";
         let four = [
-            Toast { app: "Firefox".into(), ..toast(1, "Téléchargement terminé", "umbreon.zip a été enregistré dans Téléchargements.", &[]) },
+            Toast { app: "Firefox".into(), ..toast(1, "Download finished", "umbreon.zip was saved to Downloads.", &[]) },
             Toast { app: "Noctalia".into(), art: Some((2560.0, 1440.0)), icon: Some(umbreon_ui::icons::SCREENSHOT), ..toast(2, "Screenshot saved", "screenshot_20261227_005024.png", &["a", "b", "c", "d"]) },
             Toast { app: "Discord".into(), ..toast(3, "Rain", text, &[]) },
         ];

@@ -107,7 +107,7 @@ pub fn region(what: For) {
         Some(h) => panel::keyboard(h),
         None => *state() = None,
     }
-    note!("capture : écrans copiés en {} ms, montrés en {}\r\n", (copied - start) / 1000, (micros() - start) / 1000);
+    note!("screenshot: monitors copied in {} ms, shown in {}\r\n", (copied - start) / 1000, (micros() - start) / 1000);
 }
 
 /// A whole monitor, or all of them.
@@ -264,7 +264,7 @@ pub fn keep(p: Picture, kind: &'static str, around: Option<(Backdrop, (u32, u32)
                 return Err("Failed to write the screenshot");
             }
             let ready = c.copy.then(|| clip::ready(png));
-            note!("capture : {} x {}, {} Ko, prête en {} ms\r\n", size.0, size.1, size.2 / 1024, (micros() - start) / 1000);
+            note!("screenshot: {} x {}, {} KB, ready in {} ms\r\n", size.0, size.1, size.2 / 1024, (micros() - start) / 1000);
             Ok((path, name, small, ready))
         },
         |r| match r {

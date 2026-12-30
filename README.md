@@ -46,13 +46,13 @@ when it worked; otherwise `%LOCALAPPDATA%\Umbreon\setup.log` says why.
 No Visual Studio needed. In PowerShell, from this folder:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\windows\preparer.ps1          # once: installs Rust for this account
-powershell -ExecutionPolicy Bypass -File tools\windows\construire.ps1        # builds, copies to ..\Umbreon and starts it
-powershell -ExecutionPolicy Bypass -File tools\windows\construire.ps1 -Tests # the same, after the tests
+powershell -ExecutionPolicy Bypass -File tools\windows\prepare.ps1      # once: installs Rust for this account
+powershell -ExecutionPolicy Bypass -File tools\windows\build.ps1        # builds, copies to ..\Umbreon and starts it
+powershell -ExecutionPolicy Bypass -File tools\windows\build.ps1 -Tests # the same, after the tests
 ```
 
-`cargo test` runs the tests of the parts that do not call Windows, on Linux too. The scenarios in `tools\windows\essais` take over the mouse
-and the keyboard: read their `LISEZMOI.md` first.
+`cargo test` runs the tests of the parts that do not call Windows, on Linux too. The scenarios in `tools\windows\trials` take over the mouse
+and the keyboard: read their `README.md` first.
 
 ## Layout of the code
 
@@ -66,7 +66,7 @@ and the keyboard: read their `LISEZMOI.md` first.
 | `spikes/edge-test` | the first experiment, on the edges between monitors |
 | `tools` | building, packaging, making the fonts and sounds |
 
-[DESIGN.md](DESIGN.md) explains how it works and why, [CONTRIBUTING.md](CONTRIBUTING.md) how to help and how releases are made. The user guide is [tools/LISEZMOI.txt](tools/LISEZMOI.txt), in French.
+[DESIGN.md](DESIGN.md) explains how it works and why, [CONTRIBUTING.md](CONTRIBUTING.md) how to help and how releases are made. The user guide is [tools/GUIDE.txt](tools/GUIDE.txt).
 
 ## Licences
 

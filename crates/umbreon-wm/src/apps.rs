@@ -321,7 +321,7 @@ pub fn told(app: &str, with: &str, fields: &[(&str, &str)]) -> u32 {
             if e >= 0 {
                 return 0;
             }
-            note!("notification : {app} ne répond pas, code {e:#x}\r\n");
+            note!("notification: {app} does not answer, code {e:#x}\r\n");
         }
         if app.contains('!') {
             let (mut o, mut pid) = (null_mut(), 0);

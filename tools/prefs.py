@@ -55,11 +55,11 @@ def main():
     for path, value in kept.items():
         table, key = path.rsplit(".", 1)
         tables.setdefault(table, []).append(f"{key} = {text(value)}")
-    print("# Les réglages de Noctalia sous Linux, ceux qu'Umbreon a aussi.")
+    print("# Noctalia's settings on Linux, those Umbreon has too.")
     for table in sorted(tables):
         print(f"\n[{table}]")
         print("\n".join(tables[table]))
-    print(f"{len(kept)} réglages repris, {len(left)} laissés", file=sys.stderr)
+    print(f"{len(kept)} settings taken, {len(left)} left", file=sys.stderr)
 
 
 main()

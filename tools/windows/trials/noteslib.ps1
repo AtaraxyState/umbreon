@@ -19,7 +19,7 @@ $db = "$env:LOCALAPPDATA\Microsoft\Windows\Notifications\wpndatabase.db"
 [void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom,ContentType=WindowsRuntime]
 $ps = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
 function Send($x, $tag = '', $app = $ps) { $d = New-Object Windows.Data.Xml.Dom.XmlDocument; $d.LoadXml($x); $n = New-Object Windows.UI.Notifications.ToastNotification $d; if ($tag) { $n.Tag = $tag }; [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show($n) }
-function Toast($title, $body = '', $rest = '', $more = '', $pics = '') { "<toast launch='ouvert' $more><visual><binding template='ToastGeneric'>$pics<text>$title</text>$(if ($body) { "<text>$body</text>" })</binding></visual>$rest</toast>" }
+function Toast($title, $body = '', $rest = '', $more = '', $pics = '') { "<toast launch='opened' $more><visual><binding template='ToastGeneric'>$pics<text>$title</text>$(if ($body) { "<text>$body</text>" })</binding></visual>$rest</toast>" }
 function Rows { [Q]::Run($db, "select n.Id, n.Tag, h.PrimaryId from Notification n join NotificationHandler h on h.RecordId = n.HandlerId where n.Type='toast' order by n.[Order]") }
 Add-Type -AssemblyName System.Drawing
 function Photo($name, $w = 600, $h = 1200, $x = 3240, $y = 0) { $b = New-Object Drawing.Bitmap $w, $h; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($x, $y, 0, 0, $b.Size); $b.Save("\\host.lan\Data\out\$name.png"); $g.Dispose() }

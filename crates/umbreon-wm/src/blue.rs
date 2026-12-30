@@ -347,7 +347,7 @@ fn pair(d: &DeviceInformation) -> bool {
         let r = c.PairAsync(kinds)?.join()?.Status()?;
         tell(News::Ask(None));
         if r != DevicePairingResultStatus::Paired && r != DevicePairingResultStatus::AlreadyPaired {
-            note!("jumelage refusé, code {}\r\n", r.0);
+            note!("pairing refused, code {}\r\n", r.0);
         }
         Ok(r == DevicePairingResultStatus::Paired || r == DevicePairingResultStatus::AlreadyPaired)
     };
@@ -376,7 +376,7 @@ fn disconnect(id: u64) {
         }
         let mut n = 0;
         if DeviceIoControl(r, DISCONNECT, (&raw const id).cast(), 8, null_mut(), 0, &mut n, null_mut()) == 0 {
-            note!("déconnexion Bluetooth refusée, code {}\r\n", windows_sys::Win32::Foundation::GetLastError());
+            note!("Bluetooth disconnection refused, code {}\r\n", windows_sys::Win32::Foundation::GetLastError());
         }
         CloseHandle(r);
         BluetoothFindRadioClose(f);
