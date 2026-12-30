@@ -70,5 +70,5 @@ and the keyboard: read their `README.md` first.
 
 ## Licences
 
-What comes from other projects is listed in [THIRD-PARTY.md](THIRD-PARTY.md), with the full texts in `licences/`. No licence has been
-chosen yet for the rest of the code.
+Umbreon is under the [MIT licence](LICENSE). What comes from other projects keeps its own: see [THIRD-PARTY.md](THIRD-PARTY.md), with the
+full texts in `licences/`.
