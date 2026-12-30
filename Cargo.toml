@@ -1,3 +1,7 @@
+# The version of everything here. A release is a tag with the same number: see CONTRIBUTING.md.
+[workspace.package]
+version = "0.1.0"
+
 [workspace]
 resolver = "2"
 members = ["crates/strip-core", "crates/umbreon-config", "crates/umbreon-ui", "crates/umbreon-win", "crates/umbreon-wm", "spikes/edge-test"]

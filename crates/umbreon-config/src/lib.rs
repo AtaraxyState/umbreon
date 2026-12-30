@@ -738,7 +738,7 @@ mod tests {
 
     const MINE: &[(&str, &str)] =
         &[("linuxaudit.toml", include_str!("../tests/linuxaudit.toml")), ("config.toml", include_str!("../tests/umbriel.toml"))];
-    const EXTRA: &str = include_str!("windows.toml");
+    const EXTRA: &str = include_str!("../tests/windows.toml");
 
     fn find<'a>(c: &'a Config, s: &str) -> Option<&'a Bind> {
         let (m, k) = chord(s).unwrap();
@@ -768,6 +768,24 @@ mod tests {
         // The three media keys are listed and left to Windows.
         assert_eq!(c.binds.len(), c.written.len() - 3);
         assert_eq!(includes(MINE[1].1), ["linuxaudit.toml", "outputs.toml"]);
+    }
+
+    /// What a new user starts from: all of it understood, and nobody's own monitors or programs in it.
+    #[test]
+    fn the_files_that_come_with_it_are_clean() {
+        let (main, extra) = (include_str!("config.toml"), include_str!("windows.toml"));
+        let c = Config::parse(&[("config.toml", main)], extra).unwrap();
+        assert!(c.skipped.is_empty(), "{:?}", c.skipped);
+        assert!(includes(main).is_empty() && c.start.is_empty() && c.sheet && c.bar);
+        assert_eq!((c.rules.gap, c.rules.extent, c.windows.len()), (8, 0.5, 1));
+        assert_eq!(find(&c, "Mod+E").map(|b| b.what.clone()), Some(Do::Spawn("umbreon.exe --explorer".into())));
+        assert_eq!(find(&c, "Mod+Return").map(|b| b.what.clone()), Some(Do::Spawn("wt.exe".into())));
+        for s in ["Mod+1", "Mod+Shift+9", "Mod+Left", "Mod+Ctrl+Alt+Right", "Mod+F", "Mod+Tab"] {
+            assert!(find(&c, s).is_some(), "{s}");
+        }
+        for s in ["/home/", "rain", "DP-3", "wakfu"] {
+            assert!(!main.contains(s) && !extra.contains(s), "{s}");
+        }
     }
 
     #[test]

@@ -28,7 +28,7 @@ try { Copy-Item $new $exe -Force -ErrorAction Stop } catch {
   Rename-Item $exe "umbreon-ancien-$(Get-Date -Format HHmmss).exe"
   Copy-Item $new $exe
 }
-foreach ($f in 'windows.toml') { if (-not (Test-Path "$Dossier\$f")) { Copy-Item "$root\crates\umbreon-config\src\$f" $Dossier } }
+foreach ($f in 'windows.toml') { if (-not (Test-Path "$Dossier\$f")) { Copy-Item "$root\crates\umbreon-config\tests\$f" $Dossier } }
 if (-not (Test-Path "$Dossier\sounds")) { Copy-Item "$root\sounds" $Dossier -Recurse }
 "$((Get-Item $exe).Length) octets : $exe"
 if (-not $SansLancer) { Start-Process $exe; "Lancé. Windows demande l'autorisation administrateur. Journal : $Dossier\umbreon.log" }

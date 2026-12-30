@@ -220,6 +220,12 @@ pub fn asked(lp: LPARAM) -> Option<String> {
     }
 }
 
+/// What is said outside Umbreon's own windows: in French on a French Windows, in English on any other.
+pub fn either(french: &'static str, english: &'static str) -> &'static str {
+    const FRENCH: u16 = 0x0C;
+    if unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() } & 0x3FF == FRENCH { french } else { english }
+}
+
 /// Hands an action to the running window manager.
 pub fn send(cmd: &str) -> u32 {
     unsafe {

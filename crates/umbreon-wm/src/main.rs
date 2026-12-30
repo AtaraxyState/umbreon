@@ -173,7 +173,8 @@ mod guard {
             let m = one();
             // Refused: the one running has administrator rights and we do not.
             if m.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
-                MessageBoxW(core::ptr::null_mut(), w!("Umbreon tourne déjà. Win+Échap pour le quitter."), w!("Umbreon"), MB_OK);
+                let text = sys::either("Umbreon tourne déjà. Win+Échap pour le quitter.", "Umbreon is running already. Win+Esc to leave it.");
+                MessageBoxW(core::ptr::null_mut(), sys::wide(text).as_ptr(), w!("Umbreon"), MB_OK);
                 return 1;
             }
             if wish && !admin {
@@ -264,7 +265,8 @@ mod guard {
         put_back(true);
         note!("garde : écrans et fenêtres remis en place\r\n");
         if code != 0 {
-            unsafe { MessageBoxW(core::ptr::null_mut(), w!("Umbreon s'est arrêté après plusieurs erreurs. Le détail est dans umbreon.log."), w!("Umbreon"), MB_OK) };
+            let text = sys::either("Umbreon s'est arrêté après plusieurs erreurs. Le détail est dans umbreon.log.", "Umbreon stopped after several errors. umbreon.log says more.");
+            unsafe { MessageBoxW(core::ptr::null_mut(), sys::wide(text).as_ptr(), w!("Umbreon"), MB_OK) };
         }
         code
     }
@@ -361,6 +363,8 @@ extern "C" fn start() -> ! {
             logged();
             worker::main()
         }
+        // umbreon-setup.exe is this program under another name.
+        "" if install::setup() => install::install(""),
         _ => guard::main(),
     };
     unsafe { ExitProcess(code) }

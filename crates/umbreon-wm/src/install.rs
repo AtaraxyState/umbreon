@@ -6,11 +6,15 @@
 //!
 //! Only one of the two is there at a time. `--remove` takes it all away. The user's settings live in %APPDATA%\umbreon; the only
 //! one touched is `admin`, which has to say the same as the way chosen.
+//!
+//! `umbreon-setup.exe` is this same program: under that name it installs, and all it needs is inside. `quiet` after either says
+//! nothing, asks nothing and starts nothing; what went wrong is then in %LOCALAPPDATA%\Umbreon\setup.log.
 use crate::sys::{self, narrow, wide};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::ptr::{null, null_mut};
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use umbreon_win::rt;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile};
 use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
@@ -19,11 +23,14 @@ use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows_sys::Win32::Security::*;
 use windows_sys::Win32::Storage::FileSystem::*;
+use windows_sys::Win32::System::ApplicationInstallationAndServicing::*;
 use windows_sys::Win32::System::Com::CoInitializeEx;
 use windows_sys::Win32::System::Environment::GetEnvironmentVariableW;
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::SystemInformation::{GetSystemDirectoryW, GetTickCount64};
 use windows_sys::Win32::System::Threading::*;
+use windows_sys::Win32::UI::Controls::*;
 use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
@@ -37,9 +44,36 @@ const LISTED: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\U
 const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const TURNED: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
 /// What goes with the program, when it is there.
-const PAPERS: [&str; 2] = ["LISEZMOI.txt", "LICENCES.txt"];
+const GUIDE: &str = "LISEZMOI.txt";
+const LICENCES: &str = include_str!(concat!(env!("OUT_DIR"), "/LICENCES.txt"));
+const HOME: &str = "https://github.com/AtaraxyState/umbreon";
+const RUNS: (&str, &str) = ("Umbreon tourne encore. Quitte-le avec Win+Échap puis recommence.", "Umbreon is still running. Leave it with Win+Esc, then try again.");
+
+static QUIET: AtomicBool = AtomicBool::new(false);
+
+fn quiet() -> bool {
+    QUIET.load(Relaxed)
+}
+
+/// Is "quiet" among these words? What is left of them.
+fn quietly(how: &str) -> &str {
+    let rest = how.trim().strip_suffix("quiet");
+    QUIET.store(rest.is_some(), Relaxed);
+    rest.unwrap_or(how).trim()
+}
+
+/// Runs under the installer's name, however the browser numbered it: "umbreon-setup (1).exe".
+pub fn setup() -> bool {
+    let mut p = [0u16; 600];
+    let n = rt::exe(&mut p);
+    narrow(&p[..n]).rsplit('\\').next().unwrap_or("").to_ascii_lowercase().starts_with("umbreon-setup")
+}
 
 fn say(text: &str, how: u32) -> i32 {
+    if quiet() {
+        sys::write(&sys::local("setup.log"), text);
+        return 0;
+    }
     unsafe { MessageBoxW(null_mut(), wide(text).as_ptr(), w!("Umbreon"), how | MB_SETFOREGROUND) }
 }
 
@@ -298,7 +332,7 @@ fn follow(on: bool) -> Result<(), &'static str> {
         Some(Way::User) if !on_list(on.then_some(&exe)) => Err("Windows refused to change its list of startup apps"),
         Some(Way::User) if on && turned_off() => Err("Umbreon is turned off in Windows: Settings > Apps > Startup"),
         Some(Way::User) => Ok(()),
-        None => Err("Umbreon has to be installed first: run Installer.bat"),
+        None => Err("Umbreon has to be installed first: run the installer"),
     }
 }
 
@@ -338,6 +372,9 @@ fn list(way: Way, dir: &str, size: u32) -> bool {
             (w!("InstallLocation"), dir.into()),
             (w!("DisplayIcon"), format!("{dir}\\{EXE}")),
             (w!("UninstallString"), format!("\"{dir}\\{EXE}\" --remove")),
+            (w!("QuietUninstallString"), format!("\"{dir}\\{EXE}\" --remove quiet")),
+            (w!("Publisher"), "AtaraxyState".into()),
+            (w!("URLInfoAbout"), HOME.into()),
         ];
         for (name, v) in &words {
             let v = wide(v);
@@ -352,13 +389,17 @@ fn list(way: Way, dir: &str, size: u32) -> bool {
 }
 
 /// Starts again as administrator when needed. Some(code): nothing more to do here.
-fn rights(arg: *const u16) -> Option<u32> {
+fn rights(arg: &str) -> Option<u32> {
     if sys::is_admin() {
         return None;
     }
+    if quiet() {
+        // Whoever runs it this way wants to know how it ended.
+        return Some(elevated(&format!("{arg} quiet")).unwrap_or(1));
+    }
     let mut p = [0u16; 600];
     rt::exe(&mut p);
-    Some(unsafe { ShellExecuteW(null_mut(), w!("runas"), p.as_ptr(), arg, null(), SW_SHOWNORMAL) as isize <= 32 } as u32)
+    Some(unsafe { ShellExecuteW(null_mut(), w!("runas"), p.as_ptr(), wide(arg).as_ptr(), null(), SW_SHOWNORMAL) as isize <= 32 } as u32)
 }
 
 /// Runs this program as administrator with these arguments, until it ends. Its exit code, or None when the user says no.
@@ -389,41 +430,112 @@ fn elevated(args: &str) -> Option<u32> {
 
 /// Which of the two ways. None: neither.
 fn choose() -> Option<Way> {
-    let text = "Installer Umbreon avec les droits administrateur ?\n\n\
-Oui : Windows demande l'autorisation une fois. Les raccourcis et la souris marchent aussi quand une fenêtre administrateur, \
-comme le Gestionnaire des tâches, est devant.\n\n\
-Non : pour ton compte seulement, sans aucun droit administrateur. Quand une fenêtre administrateur est devant, les raccourcis \
-ne répondent plus et la souris reste sur son écran. La recherche /file et le choix du DNS ne marchent pas.\n\n\
-Pour changer d'avis, relance Installer.bat : tes réglages restent.";
+    let title = format!("{} {}", sys::either("Installer Umbreon", "Install Umbreon"), env!("CARGO_PKG_VERSION"));
+    let admin = sys::either(
+        "Avec les droits administrateur\nWindows demande l'autorisation une fois. Les raccourcis et la souris marchent aussi quand une fenêtre administrateur, \
+comme le Gestionnaire des tâches, est devant.",
+        "With administrator rights\nWindows asks once. Shortcuts and the mouse also work when an administrator window, such as the Task Manager, is in front.",
+    );
+    let user = sys::either(
+        "Pour ce compte seulement\nSans aucun droit administrateur. Quand une fenêtre administrateur est devant, les raccourcis ne répondent plus et la souris \
+reste sur son écran. La recherche /file et le choix du DNS ne marchent pas.",
+        "For this account only\nNo administrator rights at all. When an administrator window is in front, shortcuts do not answer and the mouse stays on its \
+monitor. The /file search and the choice of DNS do not work.",
+    );
+    let after = sys::either(
+        "Umbreon démarrera avec la session. Tes réglages restent quand tu mets à jour, changes de choix ou désinstalles.",
+        "Umbreon will start with the session. Your settings stay when you update, change your choice or uninstall.",
+    );
     // What is there already is what Enter keeps.
-    let other = if Way::User.there() && !Way::Admin.there() { MB_DEFBUTTON2 } else { MB_DEFBUTTON1 };
-    match say(text, MB_YESNOCANCEL | MB_ICONQUESTION | other) {
+    let kept = if Way::User.there() && !Way::Admin.there() { Way::User } else { Way::Admin };
+    if let Some(way) = ask(&title, [admin, user], after, kept) {
+        return way;
+    }
+    let text = format!("{title}\n\n{} : {admin}\n\n{} : {user}\n\n{after}", sys::either("Oui", "Yes"), sys::either("Non", "No"));
+    match say(&text, MB_YESNOCANCEL | MB_ICONQUESTION | if kept == Way::User { MB_DEFBUTTON2 } else { MB_DEFBUTTON1 }) {
         IDYES => Some(Way::Admin),
         IDNO => Some(Way::User),
         _ => None,
     }
 }
 
-/// `how`: "admin", "user", or nothing to ask.
+/// The question in a window with two large buttons. None when Windows cannot show it.
+fn ask(title: &str, ways: [&str; 2], after: &str, kept: Way) -> Option<Option<Way>> {
+    const ADMIN: i32 = 100;
+    const USER: i32 = 101;
+    type Dialog = unsafe extern "system" fn(*const TASKDIALOGCONFIG, *mut i32, *mut i32, *mut windows_sys::core::BOOL) -> i32;
+    if quiet() {
+        return Some(None);
+    }
+    unsafe {
+        let me = GetModuleHandleW(null());
+        // Windows gives an older library, without this window, to who does not ask for the new one: see build.rs.
+        let c = ACTCTXW {
+            cbSize: size_of::<ACTCTXW>() as u32,
+            // The name of the resource and the module are given.
+            dwFlags: 0x8 | 0x80,
+            lpResourceName: 2 as _,
+            hModule: me,
+            ..core::mem::zeroed()
+        };
+        let (h, mut cookie) = (CreateActCtxW(&c), 0);
+        if h == INVALID_HANDLE_VALUE || ActivateActCtx(h, &mut cookie) == 0 {
+            return None;
+        }
+        let show = sys::late!("comctl32.dll", "TaskDialogIndirect", Dialog)?;
+        let [admin, user] = ways.map(wide);
+        let buttons = [TASKDIALOG_BUTTON { nButtonID: ADMIN, pszButtonText: admin.as_ptr() }, TASKDIALOG_BUTTON { nButtonID: USER, pszButtonText: user.as_ptr() }];
+        let (title, after) = (wide(title), wide(after));
+        let d = TASKDIALOGCONFIG {
+            cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
+            hInstance: me,
+            dwFlags: TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION,
+            dwCommonButtons: TDCBF_CANCEL_BUTTON,
+            pszWindowTitle: w!("Umbreon"),
+            Anonymous1: TASKDIALOGCONFIG_0 { pszMainIcon: 1 as _ },
+            pszMainInstruction: title.as_ptr(),
+            cButtons: 2,
+            pButtons: buttons.as_ptr(),
+            nDefaultButton: if kept == Way::User { USER } else { ADMIN },
+            pszFooter: after.as_ptr(),
+            cxWidth: 300,
+            ..core::mem::zeroed()
+        };
+        let mut said = 0;
+        if show(&d, &mut said, null_mut(), null_mut()) != 0 {
+            return None;
+        }
+        Some(match said {
+            ADMIN => Some(Way::Admin),
+            USER => Some(Way::User),
+            _ => None,
+        })
+    }
+}
+
+/// `how`: "admin", "user", or nothing to ask. "quiet" may follow.
 pub fn install(how: &str) -> u32 {
-    let way = match how {
+    let way = match quietly(how) {
         "admin" => Some(Way::Admin),
         "user" => Some(Way::User),
         _ => choose(),
     };
     let Some(way) = way else { return 1 };
     if way == Way::Admin
-        && let Some(code) = rights(w!("--install admin"))
+        && let Some(code) = rights("--install admin")
     {
         return code;
     }
     let exe = match put(way) {
         Ok(exe) => exe,
         Err(why) => {
-            say(&format!("Installation impossible : {why}"), MB_ICONERROR);
+            say(&format!("{} : {why}", sys::either("Installation impossible", "Umbreon was not installed")), MB_ICONERROR);
             return 1;
         }
     };
+    if quiet() {
+        return 0;
+    }
     if way == Way::Admin {
         start();
         return 0;
@@ -432,7 +544,7 @@ pub fn install(how: &str) -> u32 {
     let line = format!("\"{exe}\"");
     let code = if sys::is_admin() { sys::as_user(&format!("--open {line}"), true) } else { Some(sys::open(&line)) };
     if code != Some(0) {
-        say("Umbreon est installé, mais Windows n'a pas voulu le démarrer.", MB_ICONERROR);
+        say(sys::either("Umbreon est installé, mais Windows n'a pas voulu le démarrer.", "Umbreon is installed, but Windows would not start it."), MB_ICONERROR);
         return 1;
     }
     0
@@ -440,28 +552,33 @@ pub fn install(how: &str) -> u32 {
 
 /// Where the program is now.
 fn put(way: Way) -> Result<String, String> {
-    let (dir, from) = (way.folder().ok_or("dossier des programmes introuvable")?, here());
-    let me = owner(unsafe { GetCurrentProcess() }).ok_or("compte introuvable")?;
+    let (dir, from) = (way.folder().ok_or(sys::either("dossier des programmes introuvable", "no folder for programs"))?, here());
+    let me = owner(unsafe { GetCurrentProcess() }).ok_or(sys::either("compte introuvable", "no account"))?;
+    // The installer lies among the user's downloads: what is next to it is not ours to take.
+    let alone = setup();
     // The settings and what starts it would be someone else's.
     if user().is_some_and(|u| u != me) {
-        return Err("le compte administrateur utilisé n'est pas celui de cette session.".into());
+        return Err(sys::either("le compte administrateur utilisé n'est pas celui de cette session.", "the administrator account used is not the one of this session.").into());
     }
     let other = if way == Way::Admin { Way::User } else { Way::Admin };
     let switched = other.there();
     // Only an administrator can take that one away, and it would start at the same time as this one.
     if switched && other == Way::Admin {
         if installed() == Some(other) {
-            return Err("lance Installer.bat depuis le dossier d'Umbreon, pas depuis Program Files.".into());
+            return Err(sys::either("lance l'installateur, pas la copie qui est dans Program Files.", "run the installer, not the copy in Program Files.").into());
         }
-        let ask = "Umbreon est déjà installé avec les droits administrateur. Il faut d'abord retirer cette installation : Windows demande \
-l'autorisation une dernière fois.\n\nTes réglages restent.";
+        let ask = sys::either(
+            "Umbreon est déjà installé avec les droits administrateur. Il faut d'abord retirer cette installation : Windows demande l'autorisation une \
+dernière fois.\n\nTes réglages restent.",
+            "Umbreon is installed with administrator rights already. That installation has to go first: Windows asks one last time.\n\nYour settings stay.",
+        );
         if say(ask, MB_OKCANCEL | MB_ICONINFORMATION) != IDOK || elevated("--remove sure") != Some(0) {
-            return Err("l'installation avec les droits administrateur est toujours là.".into());
+            return Err(sys::either("l'installation avec les droits administrateur est toujours là.", "the installation with administrator rights is still there.").into());
         }
     }
     crate::old::succeed();
     if !stop() {
-        return Err("Umbreon tourne encore. Quitte-le avec Win+Échap puis recommence.".into());
+        return Err(sys::either(RUNS.0, RUNS.1).into());
     }
     let exe = format!("{dir}\\{EXE}");
     unsafe {
@@ -484,27 +601,25 @@ l'autorisation une dernière fois.\n\nTes réglages restent.";
                 // its name: the window goes on with the old one, and the next installation deletes it.
                 let aside = format!("{dir}\\{OLD}{}.exe", GetTickCount64());
                 let moved = matches!(why, ERROR_SHARING_VIOLATION | ERROR_USER_MAPPED_FILE) && MoveFileW(wide(&exe).as_ptr(), wide(&aside).as_ptr()) != 0;
+                let refused = |why: u32| format!("{} {dir} (code {why})", sys::either("copie refusée vers", "Windows refused to copy to"));
                 if !moved {
-                    return Err(format!("copie refusée vers {dir} (code {why})"));
+                    return Err(refused(why));
                 }
                 if !copy(&me, &exe, false) {
                     let why = GetLastError();
                     MoveFileW(wide(&aside).as_ptr(), wide(&exe).as_ptr());
-                    return Err(format!("copie refusée vers {dir} (code {why})"));
+                    return Err(refused(why));
                 }
             }
-            CreateDirectoryW(wide(&format!("{dir}\\sounds")).as_ptr(), null());
-            for f in files(&format!("{from}\\sounds"), ".wav") {
-                copy(&format!("{from}\\sounds\\{f}"), &format!("{dir}\\sounds\\{f}"), false);
-            }
-            for f in PAPERS {
-                copy(&format!("{from}\\{f}"), &format!("{dir}\\{f}"), false);
+            write(&format!("{dir}\\LICENCES.txt"), LICENCES.as_bytes());
+            if !alone {
+                copy(&format!("{from}\\{GUIDE}"), &format!("{dir}\\{GUIDE}"), false);
             }
         }
         // Never over the user's own.
         if let Some(own) = variable(w!("APPDATA")).map(|p| format!("{p}\\umbreon")) {
             CreateDirectoryW(wide(&own).as_ptr(), null());
-            for f in files(&from, ".toml") {
+            for f in if alone { Vec::new() } else { files(&from, ".toml") } {
                 copy(&format!("{from}\\{f}"), &format!("{own}\\{f}"), true);
             }
             for (f, text) in crate::settings::OWN {
@@ -520,13 +635,13 @@ l'autorisation une dernière fois.\n\nTes réglages restent.";
             {
                 let new = umbreon_config::with_key(&old, "admin", if way == Way::Admin { "true" } else { "false" });
                 if new != old && !sys::write_bytes(&extra, new.as_bytes()) {
-                    return Err("windows.toml, dans %APPDATA%\\umbreon, ne peut pas être changé.".into());
+                    return Err(sys::either("windows.toml, dans %APPDATA%\\umbreon, ne peut pas être changé.", "windows.toml, in %APPDATA%\\umbreon, cannot be changed.").into());
                 }
             }
         }
         // The wallpapers of the other system, and its favourites unless some were chosen here. The one shown now stays.
         let to = crate::wall::pictures();
-        if !to.is_empty() {
+        if !alone && !to.is_empty() {
             for f in [".png", ".jpg", ".jpeg", ".webp", ".bmp"].iter().flat_map(|e| files(&format!("{from}\\fonds"), e)) {
                 copy(&format!("{from}\\fonds\\{f}"), &format!("{to}\\{f}"), true);
             }
@@ -548,7 +663,7 @@ l'autorisation une dernière fois.\n\nTes réglages restent.";
             Way::User => way.listed() && !is_on_list() || on_list(Some(&exe)),
         };
         if !made {
-            return Err("Windows a refusé de démarrer Umbreon avec la session.".into());
+            return Err(sys::either("Windows a refusé de démarrer Umbreon avec la session.", "Windows refused to start Umbreon with the session.").into());
         }
         CoInitializeEx(null(), 2);
         if let Some(to) = way.shortcut() {
@@ -556,8 +671,7 @@ l'autorisation une dernière fois.\n\nTes réglages restent.";
         }
         // In kilobytes, as Windows shows it.
         let size = |f: &String| sys::map(&wide(f)).map_or(0, |b| b.len() as u32 / 1024 + 1);
-        let sounds = files(&format!("{dir}\\sounds"), ".wav").iter().map(|f| size(&format!("{dir}\\sounds\\{f}"))).sum::<u32>();
-        list(way, &dir, sounds + size(&exe));
+        list(way, &dir, size(&exe));
     }
     if way == Way::Admin {
         if switched {
@@ -609,9 +723,9 @@ fn clear(way: Way) -> bool {
     gone
 }
 
-/// `how`: "sure" when the installer takes away the one with administrator rights, and has asked already.
+/// `how`: "sure" when the installer takes away the one with administrator rights, and has asked already. Or "quiet".
 pub fn remove(how: &str) -> u32 {
-    let sure = how == "sure" && sys::is_admin();
+    let sure = quietly(how) == "sure" && sys::is_admin();
     // The copy that runs, as Windows' settings start it, else the one that is there.
     let way = match installed() {
         _ if sure => Way::Admin,
@@ -620,15 +734,16 @@ pub fn remove(how: &str) -> u32 {
         None => Way::Admin,
     };
     if way == Way::Admin
-        && let Some(code) = rights(w!("--remove"))
+        && let Some(code) = rights("--remove")
     {
         return code;
     }
-    if !sure && say("Désinstaller Umbreon ?\n\nTes réglages restent dans %APPDATA%\\umbreon.", MB_YESNO | MB_ICONQUESTION) != IDYES {
+    let ask = sys::either("Désinstaller Umbreon ?\n\nTes réglages restent dans %APPDATA%\\umbreon.", "Uninstall Umbreon?\n\nYour settings stay in %APPDATA%\\umbreon.");
+    if !sure && !quiet() && say(ask, MB_YESNO | MB_ICONQUESTION) != IDYES {
         return 1;
     }
     if !stop() {
-        say("Umbreon tourne encore. Quitte-le avec Win+Échap puis recommence.", MB_ICONERROR);
+        say(sys::either(RUNS.0, RUNS.1), MB_ICONERROR);
         return 1;
     }
     crate::dns::restore();

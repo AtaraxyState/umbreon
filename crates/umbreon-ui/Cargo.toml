@@ -1,6 +1,6 @@
 [package]
 name = "umbreon-ui"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 license = "MIT"
 description = "Noctalia's look, drawn in memory. Knows nothing of Windows, so it can be compared with the original on Linux"

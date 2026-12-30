@@ -1,6 +1,6 @@
 [package]
 name = "umbreon-win"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 license = "MIT"
 description = "What Umbreon's programs share on Windows: no C runtime, monitors, mouse doors, window list"

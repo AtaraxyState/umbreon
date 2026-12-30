@@ -10,7 +10,7 @@ rm -rf $new
 mkdir -p $new/sounds
 cp "$target/x86_64-pc-windows-msvc/release/umbreon.exe" $new/
 cp sounds/*.wav $new/sounds/
-cp crates/umbreon-config/src/windows.toml $new/
+cp crates/umbreon-config/tests/windows.toml $new/
 # The user's own, as they are today on Linux.
 cp ~/.config/umbriel/*.toml $new/
 # Noctalia's settings, as far as Umbreon has them.

@@ -10,7 +10,7 @@ use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 
-const DEFAULT: &str = include_str!("../../umbreon-config/tests/umbriel.toml");
+const DEFAULT: &str = include_str!("../../umbreon-config/src/config.toml");
 const DEFAULT_EXTRA: &str = include_str!("../../umbreon-config/src/windows.toml");
 
 /// What a new user starts from.

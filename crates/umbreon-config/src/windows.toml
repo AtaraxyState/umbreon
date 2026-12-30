@@ -1,4 +1,4 @@
-# What only makes sense on Windows. Umbriel's config.toml stays untouched next to this file.
+# What only makes sense on Windows. Everything else is in config.toml, next to this file.
 
 # Start with administrator rights (Windows asks once). Without them, an administrator window in front, such as the
 # Task Manager, stops the mouse at the edge and all shortcuts. Programs started by shortcuts never get these rights.
@@ -24,21 +24,18 @@ monitor_sizes = ""
 # Umbreon's own file explorer (Win+E). false: Windows' Explorer opens instead.
 explorer = true
 
-# Linux monitor -> Windows monitor: "primary", or part of the monitor's name.
+# For a config.toml brought from Linux. Its monitors -> the ones here: "primary", or part of the monitor's name.
 [outputs]
-"DP-3" = "primary"
-"HDMI-A-1" = "S2721DS"
+# "DP-1" = "primary"
 
-# Linux command -> Windows command. The whole line first, else its first word. "" leaves the keys to Windows.
+# Its commands -> the ones here. The whole line first, else its first word. "" leaves the keys to Windows.
 [commands]
 "kitty" = "wt.exe"
 "dolphin" = "umbreon.exe --explorer"
-"kitty -e btop" = ""
-"kitty -e lazydocker" = ""
 
-# Linux app id -> Windows program, for window rules.
+# Its app ids -> programs, for window rules.
 [apps]
-"com-ankamagames-wakfu-client-WakfuClient" = "wakfu.exe"
+# "org.mozilla.firefox" = "firefox.exe"
 
 # Extra shortcuts, same syntax as config.toml. They win over it; "unbind" removes one.
 [keybinds]

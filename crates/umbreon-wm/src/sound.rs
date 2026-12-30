@@ -1,4 +1,4 @@
-//! Short sounds, from files next to the program. Each plays on a thread of its own that ends with it; Windows mixes them.
+//! Short sounds. The program has them inside; one of the same name in a `sounds` folder next to it is played instead. Each plays on a thread of its own that ends with it; Windows mixes them.
 use crate::sys;
 use alloc::format;
 use core::ffi::c_void;
@@ -20,6 +20,13 @@ pub enum Sound {
 }
 
 const NAMES: [&str; 5] = ["volume", "message", "plug", "unplug", "capture"];
+static OURS: [&[u8]; 5] = [
+    include_bytes!("../../../sounds/volume.wav"),
+    include_bytes!("../../../sounds/message.wav"),
+    include_bytes!("../../../sounds/plug.wav"),
+    include_bytes!("../../../sounds/unplug.wav"),
+    include_bytes!("../../../sounds/capture.wav"),
+];
 /// The same one twice at once would only be louder.
 static ON: [AtomicBool; 5] = [const { AtomicBool::new(false) }; 5];
 
@@ -52,9 +59,8 @@ pub fn play(s: Sound) {
 
 unsafe extern "system" fn run(n: *mut c_void) -> u32 {
     let n = n as usize;
-    if let Some(b) = sys::read_bytes(&sys::beside(&format!("sounds\\{}.wav", NAMES[n]))) {
-        unsafe { whole(&b) };
-    }
+    let own = sys::read_bytes(&sys::beside(&format!("sounds\\{}.wav", NAMES[n])));
+    unsafe { whole(own.as_deref().unwrap_or(OURS[n])) };
     ON[n].store(false, Release);
     0
 }
