@@ -3,6 +3,14 @@
 One section per version, the newest first. The release workflow copies the section of the tag into the release: the number after `##`
 must be the version in `Cargo.toml`.
 
+## 1.0.1
+
+- The settings window follows what is changed elsewhere while it is open: palette, light or dark, how the wallpaper fills the screen,
+  and the choices of the launcher.
+- In a narrow settings window, "Override" and "Reset" go below the text instead of over it.
+- The MIT licence, now also in the portable archive.
+- Newest versions of the Windows and TOML libraries.
+
 ## 1.0.0
 
 First public version.

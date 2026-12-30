@@ -1,6 +1,6 @@
 # The version of everything here. A release is a tag with the same number: see CONTRIBUTING.md.
 [workspace.package]
-version = "1.0.0"
+version = "1.0.1"
 
 [workspace]
 resolver = "2"
