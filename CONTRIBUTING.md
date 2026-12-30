@@ -24,7 +24,7 @@ See [Build](README.md#build) in the README. No Visual Studio is needed. [DESIGN.
 1. Set `version` in `Cargo.toml` (one line, at the top) and run `cargo build`, which updates `Cargo.lock`.
 2. Add a section for that version to `CHANGELOG.md`.
 3. Commit, push, and wait for CI to pass.
-4. `git tag v0.1.0`, then `git push origin v0.1.0`.
+4. `git tag v1.0.0`, then `git push origin v1.0.0`.
 
 GitHub then checks that the tag, the version and the changelog agree, builds, tries the installer on a real Windows, and publishes the
-files with their checksums. A version such as `0.2.0-beta.1` becomes a pre-release.
+files with their checksums. A version such as `1.1.0-beta.1` becomes a pre-release.
