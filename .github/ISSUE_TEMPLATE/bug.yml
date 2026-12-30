@@ -1,0 +1,51 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How to make it happen
+      placeholder: |
+        1. Open …
+        2. Press Win+…
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Umbreon version
+      description: In the control centre, or in Windows' Settings > Apps.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: way
+    attributes:
+      label: Installed how?
+      options:
+        - With administrator rights
+        - For my account only
+        - Portable
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows version and monitors
+      placeholder: Windows 11 25H2, 3840x2160 at 150 % and 2560x1440 at 100 %
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        umbreon.log, next to the program. It holds times, names of programs, monitors and custom commands from your settings, never
+        window titles. Read it before you paste it: this page is public.
+      render: text

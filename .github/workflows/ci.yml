@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # A release is built and tried in exactly the same way.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  RUST: "1.101.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  tests:
+    name: Tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      - run: cargo test --locked
+
+  windows:
+    name: Build and installer (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      # As on a PC without Visual Studio: the linker that comes with Rust.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust
+        run: |
+          rustup toolchain install "$env:RUST-x86_64-pc-windows-gnu" --profile minimal --target x86_64-pc-windows-msvc
+          rustup default "$env:RUST-x86_64-pc-windows-gnu"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ env.RUST }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+      - run: cargo test --locked
+      - run: cargo build --locked --release -p umbreon-wm --target x86_64-pc-windows-msvc
+      - name: Package
+        shell: powershell
+        run: tools\windows\paquet.ps1
+      - name: Install, update and uninstall
+        shell: powershell
+        run: tools\windows\essai-installation.ps1 -Image "$env:RUNNER_TEMP\installer.png"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installer-window
+          path: ${{ runner.temp }}/installer.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: umbreon
+          path: dist/windows/*
+          if-no-files-found: error
+          retention-days: 14

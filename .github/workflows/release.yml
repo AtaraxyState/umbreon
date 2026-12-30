@@ -1,0 +1,70 @@
+name: Release
+
+# git tag v0.1.0 && git push origin v0.1.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: The tag, the version and the notes agree
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but Cargo.toml says $version"
+            exit 1
+          fi
+          awk -v v="$version" '$1 == "##" { on = ($2 == v); next } on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md says nothing about $version"
+            exit 1
+          fi
+          cat .github/release-footer.md >> notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: notes.md
+
+  build:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      # To sign where the files come from.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: umbreon
+          path: files
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+      - run: cd files && sha256sum --check SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            files/umbreon-setup.exe
+            files/umbreon-portable.zip
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # v0.2.0-beta.1 is a pre-release.
+          case "$GITHUB_REF_NAME" in *-*) more=--prerelease ;; *) more= ;; esac
+          gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "Umbreon ${GITHUB_REF_NAME#v}" --notes-file notes.md $more

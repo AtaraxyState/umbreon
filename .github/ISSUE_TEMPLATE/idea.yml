@@ -1,0 +1,15 @@
+name: Idea
+description: Something Umbreon could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like to do?
+      description: The need first, then how you imagine it.
+    validations:
+      required: true
+  - type: textarea
+    id: elsewhere
+    attributes:
+      label: Does Umbriel, Noctalia or another program do it?

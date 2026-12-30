@@ -1,5 +1,7 @@
 # Umbreon
 
+[![CI](https://github.com/AtaraxyState/umbreon/actions/workflows/ci.yml/badge.svg)](https://github.com/AtaraxyState/umbreon/actions/workflows/ci.yml)
+
 A scrolling window manager, a bar and panels for Windows 11, in Rust. It brings the look and the behaviour of two Linux projects to
 Windows: the scrolling layout of Umbriel and the shell of [Noctalia](https://github.com/noctalia-dev/noctalia-shell). It is a personal
 project, not affiliated with either.
@@ -24,6 +26,20 @@ Used on one real machine with two monitors, and still changing. Before you try i
 - It uses a global keyboard hook. Nothing is done to hide it from anti-cheats, and one may object: leave Umbreon before playing if in doubt.
 - It asks for administrator rights at start, unless `admin = false` in `windows.toml`.
 - Leave it with Win+Esc, not with the Task Manager.
+
+## Install
+
+From the [releases](https://github.com/AtaraxyState/umbreon/releases):
+
+- **`umbreon-setup.exe`** installs it and starts it with the session. It asks whether to use administrator rights: with them, shortcuts and
+  the mouse also work in front of administrator windows. Run a newer one to update; remove it from Windows' Settings > Apps.
+- **`umbreon-portable.zip`** installs nothing: unpack it and run `umbreon.exe`.
+
+Win+F2 shows the shortcuts, Win alone the launcher. Settings are in the bar's own window, and in `%APPDATA%\umbreon` once installed (next to
+the program otherwise): they stay when you update or uninstall.
+
+Without questions, for scripts: `umbreon-setup.exe --install user quiet` (or `admin`), and `umbreon.exe --remove quiet`. The exit code is 0
+when it worked; otherwise `%LOCALAPPDATA%\Umbreon\setup.log` says why.
 
 ## Build
 
@@ -50,7 +66,7 @@ and the keyboard: read their `LISEZMOI.md` first.
 | `spikes/edge-test` | the first experiment, on the edges between monitors |
 | `tools` | building, packaging, making the fonts and sounds |
 
-[DESIGN.md](DESIGN.md) explains how it works and why. The user guide is [tools/LISEZMOI.txt](tools/LISEZMOI.txt), in French.
+[DESIGN.md](DESIGN.md) explains how it works and why, [CONTRIBUTING.md](CONTRIBUTING.md) how to help and how releases are made. The user guide is [tools/LISEZMOI.txt](tools/LISEZMOI.txt), in French.
 
 ## Licences
 
